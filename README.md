@@ -1,4 +1,4 @@
-# PesaFlow (Pocket Ledger)
+# The watcher:a pocket ledger
 
 PesaFlow is an automated financial tracker for the Kenyan market. It automatically parses M-Pesa and Airtel Money SMS messages to track your income and expenses without manual data entry.
 
