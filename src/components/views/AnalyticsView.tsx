@@ -2,8 +2,9 @@ import { useState, useMemo, useEffect } from 'react';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell, YAxis } from 'recharts';
 import type { TransactionData } from '../../utils/types';
 import { usePrivacy } from '../../utils/PrivacyContext';
-import { Settings as SettingsIcon } from 'lucide-react';
+import { Settings as SettingsIcon, Sparkles, TrendingUp, TrendingDown, Plus } from 'lucide-react';
 import { BudgetSetupModal } from '../ui/BudgetSetupModal';
+import { calculateDynamicBudgets } from '../../utils/analytics';
 
 interface AnalyticsViewProps {
   transactions: TransactionData[];
@@ -23,6 +24,14 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
   useEffect(() => {
       loadBudgets();
   }, []);
+
+  const suggestions = useMemo(() => calculateDynamicBudgets(transactions), [transactions]);
+
+  const applyBudget = (category: string, amount: number) => {
+      const newBudgets = { ...budgets, [category]: amount.toString() };
+      localStorage.setItem('monthly_budgets', JSON.stringify(newBudgets));
+      setBudgets(newBudgets);
+  };
 
   const chartData = useMemo(() => {
     const grouped: Record<string, number> = {};
@@ -96,6 +105,22 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
       return amount.toLocaleString();
   };
 
+  const getCategoryColor = (category: string) => {
+    const colors: Record<string, string> = {
+      'Food': '#F87171',        // Red
+      'Transport': '#60A5FA',   // Blue
+      'Shopping': '#FBBF24',    // Yellow
+      'Entertainment': '#A78BFA', // Purple
+      'Bills': '#FB923C',       // Orange
+      'Health': '#34D399',      // Green
+      'Education': '#2DD4BF',   // Teal
+      'Business': '#818CF8',    // Indigo
+      'Family': '#F472B6',      // Pink
+      'Uncategorized': '#9CA3AF' // Gray
+    };
+    return colors[category] || '#3B82F6'; // Default blue
+  };
+
   const CustomTooltip = ({ active, payload, label }: any) => {
     if (active && payload && payload.length) {
       return (
@@ -119,7 +144,7 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
         </button>
       </div>
 
-      <BudgetSetupModal isOpen={isBudgetOpen} onClose={() => setIsBudgetOpen(false)} onSave={loadBudgets} />
+      <BudgetSetupModal isOpen={isBudgetOpen} onClose={() => setIsBudgetOpen(false)} onSave={loadBudgets} transactions={transactions} />
 
       {/* Period Selector */}
       <div className="flex bg-gray-200 dark:bg-gray-800 p-1 rounded-xl">
@@ -199,6 +224,36 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
         </div>
       </div>
 
+      {/* Suggested Budgets */}
+      {suggestions.length > 0 && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 px-1">
+                <Sparkles size={18} className="text-blue-500" />
+                <h3 className="text-lg font-bold text-gray-800 dark:text-white">Smart Suggestions</h3>
+            </div>
+            <div className="flex gap-3 overflow-x-auto pb-2 hide-scrollbar">
+                {suggestions.filter(s => !budgets[s.category]).map((s) => (
+                    <div key={s.category} className="bg-white dark:bg-gray-800 p-4 rounded-2xl shadow-sm border border-blue-100 dark:border-blue-900/30 min-w-[160px] flex flex-col justify-between">
+                        <div>
+                            <div className="flex justify-between items-start mb-1">
+                                <span className="text-[10px] font-bold text-blue-500 uppercase">{s.category}</span>
+                                {s.trend === 'up' ? <TrendingUp size={12} className="text-red-400" /> : <TrendingDown size={12} className="text-green-400" />}
+                            </div>
+                            <p className="text-sm font-black text-gray-900 dark:text-white">KES {formatAmount(s.suggestedLimit)}</p>
+                            <p className="text-[10px] text-gray-400">Based on trends</p>
+                        </div>
+                        <button 
+                            onClick={() => applyBudget(s.category, s.suggestedLimit)}
+                            className="mt-3 w-full py-1.5 bg-blue-600 text-white rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 active:scale-95 transition"
+                        >
+                            <Plus size={10} /> Add Budget
+                        </button>
+                    </div>
+                ))}
+            </div>
+          </div>
+      )}
+
       {/* Categories */}
       <div className="space-y-4">
         <h3 className="text-lg font-bold text-gray-800 dark:text-white">Where your money went</h3>
@@ -208,7 +263,10 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
             categories.map(([cat, amount]) => (
             <div key={cat} className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                <div className="w-2 h-10 bg-blue-500 rounded-full"></div>
+                <div 
+                  className="w-2 h-10 rounded-full" 
+                  style={{ backgroundColor: getCategoryColor(cat) }}
+                ></div>
                 <div>
                     <p className="font-semibold text-gray-900 dark:text-white text-sm">{cat}</p>
                     <p className="text-xs text-gray-400">{((amount/totalSpent)*100).toFixed(1)}%</p>

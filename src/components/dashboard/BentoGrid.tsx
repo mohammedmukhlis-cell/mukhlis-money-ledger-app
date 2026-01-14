@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { StatCard } from './StatCard';
-import { TrendingUp, TrendingDown, Smartphone, ShieldCheck } from 'lucide-react';
+import { TrendingUp, TrendingDown, Smartphone, ShieldCheck, Wallet } from 'lucide-react';
 import type { TransactionData } from '../../utils/types';
 import { usePrivacy } from '../../utils/PrivacyContext';
 
@@ -25,11 +25,17 @@ export const BentoGrid: React.FC<BentoGridProps> = ({ transactions }) => {
     // Monthly aggregation
     let income = 0;
     let expense = 0;
-    
+    let cashBalance = 0; // Initialize cashBalance
+
     transactions.forEach(t => {
         if (t.timestamp.getMonth() === currentMonth) {
             if (t.type === 'RECEIVED' || t.type === 'MANUAL_INCOME') income += t.amount;
             else if (['SENT', 'PAYBILL', 'BUY_GOODS', 'WITHDRAW', 'AIRTIME', 'MANUAL_EXPENSE'].includes(t.type)) expense += t.amount;
+        }
+        // Calculate cash balance from manual entries
+        if (t.provider === 'CASH') { // Explicitly check for CASH provider
+            if (t.type === 'MANUAL_INCOME') cashBalance += t.amount;
+            else if (t.type === 'MANUAL_EXPENSE') cashBalance -= t.amount;
         }
     });
 
@@ -38,7 +44,8 @@ export const BentoGrid: React.FC<BentoGridProps> = ({ transactions }) => {
         expense,
         mpesaBalance: latestMpesaBalance,
         airtelBalance: latestAirtelBalance,
-        totalBalance: latestMpesaBalance + latestAirtelBalance
+        cashBalance, // Include cashBalance in the returned stats
+        totalBalance: latestMpesaBalance + latestAirtelBalance + cashBalance // Include cashBalance in total
     };
   }, [transactions]);
 
@@ -49,7 +56,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({ transactions }) => {
 
   return (
     <div className="grid grid-cols-2 gap-3 mb-6">
-      {/* 1. Main Balance Box (Safaricom + Airtel + Total) */}
+      {/* 1. Main Balance Box (Safaricom + Airtel + Cash + Total) */}
       <div className="col-span-2 bg-gradient-to-br from-gray-900 to-gray-800 rounded-[32px] p-6 text-white shadow-xl relative overflow-hidden">
         <div className="relative z-10 flex flex-col gap-4">
             <div>
@@ -57,7 +64,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({ transactions }) => {
                 <h2 className="text-4xl font-black mt-1 tracking-tight">{formatCurrency(stats.totalBalance)}</h2>
             </div>
             
-            <div className="grid grid-cols-2 gap-4 pt-2 border-t border-white/10">
+            <div className="grid grid-cols-3 gap-4 pt-2 border-t border-white/10"> {/* Changed to grid-cols-3 */}
                 <div className="flex items-center gap-2">
                     <div className="p-1.5 bg-emerald-500/20 rounded-lg">
                         <Smartphone size={14} className="text-emerald-400" />
@@ -74,6 +81,16 @@ export const BentoGrid: React.FC<BentoGridProps> = ({ transactions }) => {
                     <div>
                         <p className="text-[10px] text-gray-400 font-bold uppercase">Airtel Money</p>
                         <p className="text-sm font-bold">{formatCurrency(stats.airtelBalance)}</p>
+                    </div>
+                </div>
+                {/* New Cash Balance Display */}
+                <div className="flex items-center gap-2">
+                    <div className="p-1.5 bg-blue-500/20 rounded-lg">
+                        <Wallet size={14} className="text-blue-400" />
+                    </div>
+                    <div>
+                        <p className="text-[10px] text-gray-400 font-bold uppercase">Cash (Manual)</p>
+                        <p className="text-sm font-bold">{formatCurrency(stats.cashBalance)}</p>
                     </div>
                 </div>
             </div>

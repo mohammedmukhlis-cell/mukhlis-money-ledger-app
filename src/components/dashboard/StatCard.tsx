@@ -7,7 +7,7 @@ interface StatCardProps {
   trend?: string;
   trendDirection?: 'up' | 'down' | 'neutral';
   icon?: React.ReactNode;
-  color?: 'blue' | 'green' | 'red' | 'purple' | 'orange';
+  color?: 'blue' | 'green' | 'red' | 'purple' | 'orange' | 'gray'; // Added 'gray'
   className?: string;
   delay?: number;
 }
@@ -28,6 +28,7 @@ export const StatCard: React.FC<StatCardProps> = ({
     red: 'bg-rose-50 text-rose-600 dark:bg-rose-900/20 dark:text-rose-400',
     purple: 'bg-violet-50 text-violet-600 dark:bg-violet-900/20 dark:text-violet-400',
     orange: 'bg-orange-50 text-orange-600 dark:bg-orange-900/20 dark:text-orange-400',
+    gray: 'bg-gray-100 text-gray-700 dark:bg-gray-700/50 dark:text-gray-300', // Added gray color scheme
   };
 
   return (

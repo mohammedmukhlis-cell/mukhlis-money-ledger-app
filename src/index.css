@@ -57,7 +57,3 @@
 .animate-fade-in {
   animation: fadeIn 0.4s ease-out forwards;
 }
-
-body {
-    @apply bg-gray-50 dark:bg-gray-900 transition-colors duration-300;
-}

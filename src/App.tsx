@@ -1,4 +1,4 @@
-import { useState, lazy, Suspense } from 'react';
+import { useState, lazy, Suspense, useEffect } from 'react'; // Added useEffect
 import { ThemeProvider } from './utils/ThemeContext';
 import { PrivacyProvider } from './utils/PrivacyContext';
 import { SecurityProvider } from './utils/SecurityContext';
@@ -9,6 +9,7 @@ import { Lock, Plus } from 'lucide-react';
 import { ManualEntryModal } from './components/ui/ManualEntryModal';
 import { AppLock } from './components/ui/AppLock';
 import { MeshGradient } from './components/ui/MeshGradient';
+import { LiveUpdate } from '@capawesome/capacitor-live-update'; // Import LiveUpdate
 
 import { Toaster } from 'sonner';
 
@@ -21,6 +22,11 @@ function AppContent() {
   const [tab, setTab] = useState('home');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const { transactions, loading, permissionStatus, requestPermission, refresh, addTransaction } = useSmsReader();
+
+  // Signal that the app is ready to prevent live update rollback
+  useEffect(() => {
+    LiveUpdate.ready().catch(err => console.warn('LiveUpdate.ready failed', err));
+  }, []);
 
   if (loading && permissionStatus !== 'denied') {
     return (
