@@ -2,6 +2,7 @@ export type TransactionType = 'SENT' | 'RECEIVED' | 'PAYBILL' | 'BUY_GOODS' | 'W
 
 export interface TransactionData {
   transactionId: string;
+  deviceId?: string; // Added device identifier
   provider: 'MPESA' | 'AIRTEL_MONEY' | 'CASH' | 'UNKNOWN';
   type: TransactionType;
   amount: number;

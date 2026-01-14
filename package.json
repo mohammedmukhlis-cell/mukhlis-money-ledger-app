@@ -1,7 +1,7 @@
 {
   "name": "realme-app",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.0.9",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,6 +15,7 @@
     "@capacitor/app": "^8.0.0",
     "@capacitor/cli": "^7.4.5",
     "@capacitor/core": "^8.0.1",
+    "@capacitor/device": "^8.0.0",
     "@capawesome/capacitor-live-update": "^8.1.0",
     "@capgo/capacitor-native-biometric": "^8.0.4",
     "@fontsource/outfit": "^5.2.8",

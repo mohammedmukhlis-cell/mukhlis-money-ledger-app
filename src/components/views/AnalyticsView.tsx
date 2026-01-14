@@ -1,8 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
-import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, Cell, YAxis } from 'recharts';
+import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, YAxis, CartesianGrid } from 'recharts';
 import type { TransactionData } from '../../utils/types';
-import { usePrivacy } from '../../utils/PrivacyContext';
-import { Settings as SettingsIcon, Sparkles, TrendingUp, TrendingDown, Plus } from 'lucide-react';
+import { Settings as SettingsIcon, Sparkles, TrendingUp, TrendingDown, Plus, Repeat, Calendar } from 'lucide-react';
 import { BudgetSetupModal } from '../ui/BudgetSetupModal';
 import { calculateDynamicBudgets } from '../../utils/analytics';
 
@@ -14,7 +13,6 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
   const [period, setPeriod] = useState<'daily' | 'monthly' | 'yearly'>('monthly');
   const [isBudgetOpen, setIsBudgetOpen] = useState(false);
   const [budgets, setBudgets] = useState<Record<string, string>>({});
-  const { isPrivacyMode } = usePrivacy();
 
   const loadBudgets = () => {
       const saved = localStorage.getItem('monthly_budgets');
@@ -27,16 +25,76 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
 
   const suggestions = useMemo(() => calculateDynamicBudgets(transactions), [transactions]);
 
+  // Detect Recurring Payments (Ghost Subscriptions)
+  const recurringPayments = useMemo(() => {
+      const groups: Record<string, TransactionData[]> = {};
+      
+      transactions
+        .filter(t => ['SENT', 'PAYBILL', 'BUY_GOODS'].includes(t.type))
+        .forEach(t => {
+            const exactKey = `${t.otherParty}`;
+            if (!groups[exactKey]) groups[exactKey] = [];
+            groups[exactKey].push(t);
+        });
+
+      return Object.entries(groups)
+        .map(([merchant, txns]) => {
+            if (txns.length < 2) return null;
+            
+            const avgAmount = txns.reduce((sum, t) => sum + t.amount, 0) / txns.length;
+            const consistent = txns.filter(t => Math.abs(t.amount - avgAmount) / avgAmount < 0.1).length >= 2;
+            
+            if (!consistent) return null;
+
+            const sorted = txns.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+            return {
+                merchant,
+                amount: avgAmount,
+                lastDate: sorted[0].timestamp,
+                count: txns.length
+            };
+        })
+        .filter(Boolean)
+        .sort((a, b) => (b?.amount || 0) - (a?.amount || 0))
+        .slice(0, 5);
+  }, [transactions]);
+
   const applyBudget = (category: string, amount: number) => {
       const newBudgets = { ...budgets, [category]: amount.toString() };
       localStorage.setItem('monthly_budgets', JSON.stringify(newBudgets));
       setBudgets(newBudgets);
   };
 
+  // Calendar Data
+  const calendarData = useMemo(() => {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = now.getMonth();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const dailyFlow: Record<number, number> = {};
+
+      transactions.forEach(t => {
+          if (t.timestamp.getMonth() === month && t.timestamp.getFullYear() === year) {
+              const day = t.timestamp.getDate();
+              const isIncome = ['RECEIVED', 'MANUAL_INCOME', 'WITHDRAW'].includes(t.type);
+              const isExpense = ['SENT', 'PAYBILL', 'BUY_GOODS', 'AIRTIME', 'MANUAL_EXPENSE'].includes(t.type);
+              
+              if (isIncome) dailyFlow[day] = (dailyFlow[day] || 0) + t.amount;
+              if (isExpense) dailyFlow[day] = (dailyFlow[day] || 0) - t.amount;
+          }
+      });
+
+      return Array.from({ length: daysInMonth }, (_, i) => ({
+          day: i + 1,
+          net: dailyFlow[i + 1] || 0
+      }));
+  }, [transactions]);
+
+  // Chart Data (Stacked)
   const chartData = useMemo(() => {
-    const grouped: Record<string, number> = {};
+    const grouped: Record<string, Record<string, number>> = {};
+    const allCategories = new Set<string>();
     
-    // Sort transactions by date asc
     const sortedTxns = [...transactions]
       .filter(t => ['SENT', 'PAYBILL', 'BUY_GOODS', 'WITHDRAW', 'AIRTIME', 'MANUAL_EXPENSE'].includes(t.type))
       .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
@@ -46,7 +104,6 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
       const d = t.timestamp;
       
       if (period === 'daily') {
-          // Last 14 days logic or just distinct days
           key = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }); 
       } else if (period === 'monthly') {
           key = d.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' });
@@ -54,25 +111,27 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
           key = d.getFullYear().toString();
       }
 
-      grouped[key] = (grouped[key] || 0) + t.amount;
+      if (!grouped[key]) grouped[key] = {};
+      const cat = t.category || 'Uncategorized';
+      grouped[key][cat] = (grouped[key][cat] || 0) + t.amount;
+      allCategories.add(cat);
     });
 
-    // Convert to array and slice
-    const result = Object.entries(grouped).map(([name, amount]) => ({ name, amount }));
+    const result = Object.entries(grouped).map(([name, cats]) => {
+        const item: any = { name, total: 0 };
+        Object.entries(cats).forEach(([cat, val]) => {
+            item[cat] = val;
+            item.total += val;
+        });
+        return item;
+    });
     
-    // If daily, maybe limit to last 14 entries?
-    if (period === 'daily') return result.slice(-14);
-    if (period === 'monthly') return result.slice(-12);
-    return result.slice(-5); // Yearly last 5
+    const sliced = period === 'daily' ? result.slice(-14) : (period === 'monthly' ? result.slice(-12) : result.slice(-5));
+    return { data: sliced, keys: Array.from(allCategories) };
   }, [transactions, period]);
 
-  const totalSpent = chartData.reduce((acc, curr) => acc + curr.amount, 0);
+  const totalSpent = chartData.data.reduce((acc: number, curr: any) => acc + (curr.total || 0), 0);
 
-  // Category Breakdown (All Time / Period specific? Standard practice is usually period specific, but UI implied general)
-  // Let's make category breakdown respect the *current view period* if possible, or just all time for now as per previous logic
-  // Actually, previous logic was "All Time". Let's keep it consistent with the "Where your money went" logic.
-  
-  // Budget Logic: Needs CURRENT MONTH spending regardless of selected chart view
   const currentMonthSpending = useMemo(() => {
       const now = new Date();
       const spending: Record<string, number> = {};
@@ -88,7 +147,6 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
       return spending;
   }, [transactions]);
 
-  // General Categories for the list
   const categories = useMemo(() => {
      const cat: Record<string, number> = {};
      transactions
@@ -101,38 +159,23 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
   }, [transactions]);
 
   const formatAmount = (amount: number) => {
-      if (isPrivacyMode) return '****';
       return amount.toLocaleString();
   };
 
   const getCategoryColor = (category: string) => {
     const colors: Record<string, string> = {
-      'Food': '#F87171',        // Red
-      'Transport': '#60A5FA',   // Blue
-      'Shopping': '#FBBF24',    // Yellow
-      'Entertainment': '#A78BFA', // Purple
-      'Bills': '#FB923C',       // Orange
-      'Health': '#34D399',      // Green
-      'Education': '#2DD4BF',   // Teal
-      'Business': '#818CF8',    // Indigo
-      'Family': '#F472B6',      // Pink
-      'Uncategorized': '#9CA3AF' // Gray
+      'Food': '#F87171',
+      'Transport': '#60A5FA',
+      'Shopping': '#FBBF24',
+      'Entertainment': '#A78BFA',
+      'Bills': '#FB923C',
+      'Health': '#34D399',
+      'Education': '#2DD4BF',
+      'Business': '#818CF8',
+      'Family': '#F472B6',
+      'Uncategorized': '#9CA3AF'
     };
-    return colors[category] || '#3B82F6'; // Default blue
-  };
-
-  const CustomTooltip = ({ active, payload, label }: any) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="bg-white dark:bg-gray-800 p-3 rounded-xl shadow-lg border border-gray-100 dark:border-gray-700">
-          <p className="text-xs text-gray-500 mb-1">{label}</p>
-          <p className="text-sm font-bold text-gray-900 dark:text-white">
-            KES {formatAmount(payload[0].value)}
-          </p>
-        </div>
-      );
-    }
-    return null;
+    return colors[category] || '#3B82F6';
   };
 
   return (
@@ -146,7 +189,6 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
 
       <BudgetSetupModal isOpen={isBudgetOpen} onClose={() => setIsBudgetOpen(false)} onSave={loadBudgets} transactions={transactions} />
 
-      {/* Period Selector */}
       <div className="flex bg-gray-200 dark:bg-gray-800 p-1 rounded-xl">
         {['daily', 'monthly', 'yearly'].map((p) => (
           <button
@@ -163,7 +205,6 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
         ))}
       </div>
 
-      {/* Budget Progress (Only show if budgets exist) */}
       {Object.keys(budgets).length > 0 && (
           <div className="space-y-4">
             <h3 className="text-lg font-bold text-gray-800 dark:text-white">Monthly Budgets</h3>
@@ -190,41 +231,37 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
           </div>
       )}
 
-      {/* Recharts Graph */}
-      <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm h-80 flex flex-col">
-        <div className="mb-4">
-           <p className="text-xs text-gray-500">Total Spent ({period})</p>
-           <h3 className="text-2xl font-black text-gray-900 dark:text-white">KES {formatAmount(totalSpent)}</h3>
-        </div>
-        
-        <div className="flex-1 w-full min-h-0">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
-              <XAxis 
-                dataKey="name" 
-                axisLine={false} 
-                tickLine={false} 
-                tick={{ fontSize: 10, fill: '#9CA3AF' }} 
-                dy={10}
-              />
-              <YAxis 
-                 axisLine={false}
-                 tickLine={false}
-                 tick={{ fontSize: 10, fill: '#9CA3AF' }}
-                 tickFormatter={(value) => `${value/1000}k`}
-              />
-              <Tooltip content={<CustomTooltip />} cursor={{ fill: 'transparent' }} />
-              <Bar dataKey="amount" radius={[4, 4, 4, 4]}>
-                {chartData.map((_, index) => (
-                  <Cell key={`cell-${index}`} fill={index === chartData.length - 1 ? '#2563EB' : '#93C5FD'} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+      {/* Cash Flow Calendar */}
+      <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm">
+          <div className="flex items-center gap-2 mb-4">
+              <Calendar size={18} className="text-gray-500" />
+              <h3 className="text-lg font-bold text-gray-900 dark:text-white">Cash Flow (This Month)</h3>
+          </div>
+          <div className="grid grid-cols-7 gap-2">
+              {['S','M','T','W','T','F','S'].map(d => (
+                  <div key={d} className="text-center text-[10px] font-bold text-gray-400">{d}</div>
+              ))}
+              {calendarData.map((d, i) => {
+                  let bg = 'bg-gray-100 dark:bg-gray-700';
+                  let text = 'text-gray-400 dark:text-gray-500';
+                  
+                  if (d.net > 0) {
+                      bg = 'bg-emerald-100 dark:bg-emerald-900/30';
+                      text = 'text-emerald-600 dark:text-emerald-400';
+                  } else if (d.net < 0) {
+                      bg = 'bg-rose-100 dark:bg-rose-900/30';
+                      text = 'text-rose-600 dark:text-rose-400';
+                  }
+
+                  return (
+                      <div key={i} className={`aspect-square rounded-lg flex items-center justify-center text-xs font-bold ${bg} ${text}`}>
+                          {d.day}
+                      </div>
+                  );
+              })}
+          </div>
       </div>
 
-      {/* Suggested Budgets */}
       {suggestions.length > 0 && (
           <div className="space-y-4">
             <div className="flex items-center gap-2 px-1">
@@ -244,7 +281,7 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
                         </div>
                         <button 
                             onClick={() => applyBudget(s.category, s.suggestedLimit)}
-                            className="mt-3 w-full py-1.5 bg-blue-600 text-white rounded-lg text-[10px] font-bold flex items-center justify-center gap-1 active:scale-95 transition"
+                            className="mt-3 w-full py-1.5 bg-blue-600 text-white rounded-lg text-[10px] font-black flex items-center justify-center gap-1 active:scale-95 transition"
                         >
                             <Plus size={10} /> Add Budget
                         </button>
@@ -254,14 +291,83 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
           </div>
       )}
 
-      {/* Categories */}
+      {(recurringPayments && recurringPayments.length > 0) && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 px-1">
+                <Repeat size={18} className="text-purple-500" />
+                <h3 className="text-lg font-bold text-gray-800 dark:text-white">Ghost Subscriptions</h3>
+            </div>
+            <div className="grid grid-cols-1 gap-3">
+                {recurringPayments.map((sub: any) => (
+                    <div key={sub.merchant} className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm flex justify-between items-center border border-purple-50 dark:border-purple-900/20">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center text-purple-600 dark:text-purple-400 font-bold text-xs">
+                                {sub.merchant.charAt(0)}
+                            </div>
+                            <div>
+                                <p className="font-bold text-gray-900 dark:text-white text-sm">{sub.merchant}</p>
+                                <p className="text-[10px] text-gray-400">Last paid: {sub.lastDate.toLocaleDateString()}</p>
+                            </div>
+                        </div>
+                        <div className="text-right">
+                            <p className="font-black text-gray-900 dark:text-white text-sm">KES {formatAmount(sub.amount)}</p>
+                            <p className="text-[10px] text-purple-500 font-medium">Likely Monthly</p>
+                        </div>
+                    </div>
+                ))}
+            </div>
+          </div>
+      )}
+
+      <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm h-80 flex flex-col">
+        <div className="mb-4">
+           <p className="text-xs text-gray-500">Total Spent ({period})</p>
+           <h3 className="text-2xl font-black text-gray-900 dark:text-white">KES {formatAmount(totalSpent)}</h3>
+        </div>
+        
+        <div className="flex-1 w-full min-h-0">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData.data} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.1} />
+              <XAxis 
+                dataKey="name" 
+                axisLine={false} 
+                tickLine={false} 
+                tick={{ fontSize: 10, fill: '#9CA3AF' }} 
+                dy={10}
+              />
+              <YAxis 
+                 axisLine={false}
+                 tickLine={false}
+                 tick={{ fontSize: 10, fill: '#9CA3AF' }}
+                 tickFormatter={(value) => `${value/1000}k`}
+              />
+              <Tooltip 
+                contentStyle={{ backgroundColor: '#1f2937', borderColor: '#374151', borderRadius: '12px', color: '#fff' }}
+                itemStyle={{ fontSize: '12px' }}
+                cursor={{ fill: 'transparent' }} 
+              />
+              {chartData.keys.map((key) => (
+                  <Bar 
+                    key={key} 
+                    dataKey={key} 
+                    stackId="a" 
+                    fill={getCategoryColor(key)} 
+                    radius={[0, 0, 0, 0]} // Middle bars square
+                  />
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
       <div className="space-y-4">
         <h3 className="text-lg font-bold text-gray-800 dark:text-white">Where your money went</h3>
         {categories.length === 0 ? (
              <div className="text-center text-gray-400 text-sm py-4">No expense data found</div>
         ) : (
             categories.map(([cat, amount]) => (
-            <div key={cat} className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm flex items-center justify-between">
+            <div key={cat} className="bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm flex items-center justify-between border border-gray-100 dark:border-gray-700">
                 <div className="flex items-center gap-3">
                 <div 
                   className="w-2 h-10 rounded-full" 
