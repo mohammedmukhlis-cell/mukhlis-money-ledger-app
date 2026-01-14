@@ -1,0 +1,91 @@
+import { useState } from 'react';
+import type { TransactionData } from '../../utils/types';
+import { Search } from 'lucide-react';
+import { usePrivacy } from '../../utils/PrivacyContext';
+
+interface HistoryViewProps {
+  transactions: TransactionData[];
+}
+
+export const HistoryView = ({ transactions }: HistoryViewProps) => {
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<'ALL' | 'SENT' | 'RECEIVED'>('ALL');
+  const { isPrivacyMode } = usePrivacy();
+
+  const filtered = transactions.filter(t => {
+    const matchesSearch = t.otherParty.toLowerCase().includes(search.toLowerCase()) || 
+                          t.transactionId.toLowerCase().includes(search.toLowerCase());
+    
+    let matchesFilter = true;
+    if (filter === 'SENT') {
+        matchesFilter = ['SENT', 'PAYBILL', 'BUY_GOODS', 'WITHDRAW', 'AIRTIME', 'MANUAL_EXPENSE'].includes(t.type);
+    } else if (filter === 'RECEIVED') {
+        matchesFilter = ['RECEIVED', 'MANUAL_INCOME'].includes(t.type);
+    }
+    
+    return matchesSearch && matchesFilter;
+  }).sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+
+  const formatAmount = (amount: number) => {
+    if (isPrivacyMode) return '****';
+    return amount.toLocaleString();
+  };
+
+  return (
+    <div className="pb-24 pt-4 px-4 space-y-4 animate-fade-in min-h-screen bg-gray-50 dark:bg-gray-900">
+      <h2 className="text-2xl font-bold text-gray-900 dark:text-white">History</h2>
+      
+      {/* Search Bar */}
+      <div className="relative">
+        <Search className="absolute left-3 top-3 text-gray-400" size={18} />
+        <input 
+          type="text" 
+          placeholder="Search transactions..." 
+          className="w-full pl-10 pr-4 py-3 bg-white dark:bg-gray-800 rounded-xl border-none shadow-sm text-sm focus:ring-2 focus:ring-blue-500 dark:text-white"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+
+      {/* Filters */}
+      <div className="flex gap-2 overflow-x-auto pb-2 hide-scrollbar">
+        {['ALL', 'SENT', 'RECEIVED'].map((f) => (
+          <button
+            key={f}
+            onClick={() => setFilter(f as any)}
+            className={`px-4 py-1.5 rounded-full text-xs font-medium transition-colors ${
+              filter === f 
+                ? 'bg-blue-600 text-white shadow-md' 
+                : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-100 dark:border-gray-700'
+            }`}
+          >
+            {f}
+          </button>
+        ))}
+      </div>
+
+      {/* List */}
+      <div className="space-y-3">
+        {filtered.length === 0 ? (
+           <div className="text-center py-10 text-gray-400">No transactions found</div>
+        ) : (
+           filtered.map((t) => (
+             <div key={t.transactionId} className="flex items-center justify-between bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm">
+                <div className="flex flex-col">
+                  <span className="font-semibold text-gray-900 dark:text-white text-sm">{t.otherParty}</span>
+                  <span className="text-xs text-gray-400">{t.timestamp.toLocaleDateString()} • {t.transactionId}</span>
+                  {t.category && <span className="text-[10px] text-blue-500 mt-0.5 uppercase font-bold">{t.category}</span>}
+                </div>
+                <div className="text-right">
+                   <span className={`block font-bold ${t.type === 'RECEIVED' ? 'text-green-600' : 'text-gray-900 dark:text-white'}`}>
+                     {t.type === 'RECEIVED' ? '+' : '-'} {formatAmount(t.amount)}
+                   </span>
+                   <span className="text-[10px] text-gray-400">{t.provider}</span>
+                </div>
+             </div>
+           ))
+        )}
+      </div>
+    </div>
+  );
+};
