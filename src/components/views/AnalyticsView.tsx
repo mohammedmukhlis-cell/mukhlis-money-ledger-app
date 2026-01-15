@@ -231,35 +231,47 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
           </div>
       )}
 
-      {/* Cash Flow Calendar */}
-      <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm">
-          <div className="flex items-center gap-2 mb-4">
-              <Calendar size={18} className="text-gray-500" />
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white">Cash Flow (This Month)</h3>
-          </div>
-          <div className="grid grid-cols-7 gap-2">
-              {['S','M','T','W','T','F','S'].map(d => (
-                  <div key={d} className="text-center text-[10px] font-bold text-gray-400">{d}</div>
+      {/* Chart Block Moved Here */}
+      <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm h-80 flex flex-col">
+        <div className="mb-4">
+           <p className="text-xs text-gray-500">Total Spent ({period})</p>
+           <h3 className="text-2xl font-black text-gray-900 dark:text-white">KES {formatAmount(totalSpent)}</h3>
+        </div>
+        
+        <div className="flex-1 w-full min-h-0">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData.data} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.1} />
+              <XAxis 
+                dataKey="name" 
+                axisLine={false} 
+                tickLine={false} 
+                tick={{ fontSize: 10, fill: '#9CA3AF' }} 
+                dy={10}
+              />
+              <YAxis 
+                 axisLine={false}
+                 tickLine={false}
+                 tick={{ fontSize: 10, fill: '#9CA3AF' }}
+                 tickFormatter={(value) => `${value/1000}k`}
+              />
+              <Tooltip 
+                contentStyle={{ backgroundColor: '#1f2937', borderColor: '#374151', borderRadius: '12px', color: '#fff' }}
+                itemStyle={{ fontSize: '12px' }}
+                cursor={{ fill: 'transparent' }} 
+              />
+              {chartData.keys.map((key) => (
+                  <Bar 
+                    key={key} 
+                    dataKey={key} 
+                    stackId="a" 
+                    fill={getCategoryColor(key)} 
+                    radius={[0, 0, 0, 0]} // Middle bars square
+                  />
               ))}
-              {calendarData.map((d, i) => {
-                  let bg = 'bg-gray-100 dark:bg-gray-700';
-                  let text = 'text-gray-400 dark:text-gray-500';
-                  
-                  if (d.net > 0) {
-                      bg = 'bg-emerald-100 dark:bg-emerald-900/30';
-                      text = 'text-emerald-600 dark:text-emerald-400';
-                  } else if (d.net < 0) {
-                      bg = 'bg-rose-100 dark:bg-rose-900/30';
-                      text = 'text-rose-600 dark:text-rose-400';
-                  }
-
-                  return (
-                      <div key={i} className={`aspect-square rounded-lg flex items-center justify-center text-xs font-bold ${bg} ${text}`}>
-                          {d.day}
-                      </div>
-                  );
-              })}
-          </div>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
       </div>
 
       {suggestions.length > 0 && (
@@ -319,46 +331,35 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
           </div>
       )}
 
-      <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm h-80 flex flex-col">
-        <div className="mb-4">
-           <p className="text-xs text-gray-500">Total Spent ({period})</p>
-           <h3 className="text-2xl font-black text-gray-900 dark:text-white">KES {formatAmount(totalSpent)}</h3>
-        </div>
-        
-        <div className="flex-1 w-full min-h-0">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData.data} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" opacity={0.1} />
-              <XAxis 
-                dataKey="name" 
-                axisLine={false} 
-                tickLine={false} 
-                tick={{ fontSize: 10, fill: '#9CA3AF' }} 
-                dy={10}
-              />
-              <YAxis 
-                 axisLine={false}
-                 tickLine={false}
-                 tick={{ fontSize: 10, fill: '#9CA3AF' }}
-                 tickFormatter={(value) => `${value/1000}k`}
-              />
-              <Tooltip 
-                contentStyle={{ backgroundColor: '#1f2937', borderColor: '#374151', borderRadius: '12px', color: '#fff' }}
-                itemStyle={{ fontSize: '12px' }}
-                cursor={{ fill: 'transparent' }} 
-              />
-              {chartData.keys.map((key) => (
-                  <Bar 
-                    key={key} 
-                    dataKey={key} 
-                    stackId="a" 
-                    fill={getCategoryColor(key)} 
-                    radius={[0, 0, 0, 0]} // Middle bars square
-                  />
+      {/* Cash Flow Calendar Moved Here */}
+      <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm">
+          <div className="flex items-center gap-2 mb-4">
+              <Calendar size={18} className="text-gray-500" />
+              <h3 className="text-lg font-bold text-gray-900 dark:text-white">Cash Flow (This Month)</h3>
+          </div>
+          <div className="grid grid-cols-7 gap-2">
+              {['S','M','T','W','T','F','S'].map(d => (
+                  <div key={d} className="text-center text-[10px] font-bold text-gray-400">{d}</div>
               ))}
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
+              {calendarData.map((d, i) => {
+                  let bg = 'bg-gray-100 dark:bg-gray-700';
+                  let text = 'text-gray-400 dark:text-gray-500';
+                  
+                  if (d.net > 0) {
+                      bg = 'bg-emerald-100 dark:bg-emerald-900/30';
+                      text = 'text-emerald-600 dark:text-emerald-400';
+                  } else if (d.net < 0) {
+                      bg = 'bg-rose-100 dark:bg-rose-900/30';
+                      text = 'text-rose-600 dark:text-rose-400';
+                  }
+
+                  return (
+                      <div key={i} className={`aspect-square rounded-lg flex items-center justify-center text-xs font-bold ${bg} ${text}`}>
+                          {d.day}
+                      </div>
+                  );
+              })}
+          </div>
       </div>
 
       <div className="space-y-4">
