@@ -2,6 +2,9 @@ import { useState, useEffect, useMemo } from 'react';
 import { Monitor, Moon, Sun, Download, Trash2, Plus, Search } from 'lucide-react';
 import { useTheme } from '../../utils/ThemeContext';
 import { db } from '../../utils/db';
+import packageJson from '../../../package.json';
+import { LiveUpdate } from '@capawesome/capacitor-live-update';
+import { App as CapApp } from '@capacitor/app';
 
 interface CategoryRule {
   keyword: string;
@@ -22,6 +25,7 @@ export const SettingsView = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [newKeyword, setNewKeyword] = useState('');
   const [newCategory, setNewCategory] = useState('Family');
+  const [nativeInfo, setNativeInfo] = useState({ version: '', build: '', bundleId: '' });
 
   useEffect(() => {
     const savedRules = localStorage.getItem('categoryRules');
@@ -35,6 +39,21 @@ export const SettingsView = () => {
             setAllLogs(JSON.parse(logs));
         } catch (e) { console.error("Error loading logs", e); }
     }
+
+    const getAppInfo = async () => {
+        try {
+            const info = await CapApp.getInfo();
+            const bundle = await LiveUpdate.getCurrentBundle();
+            setNativeInfo({ 
+                version: info.version, 
+                build: info.build,
+                bundleId: bundle.bundleId || 'Base'
+            });
+        } catch (e) {
+            console.error("Error getting app info", e);
+        }
+    };
+    getAppInfo();
   }, []);
 
   const saveRules = (updated: CategoryRule[]) => {
@@ -197,8 +216,15 @@ export const SettingsView = () => {
          </div>
       </section>
 
-      <div className="text-center text-xs text-gray-300 dark:text-gray-600 pt-4 font-bold uppercase tracking-widest">
-          The Watcher v0.0.8
+      <div className="text-center space-y-1 pt-6 pb-4">
+          <div className="text-[10px] text-gray-400 dark:text-gray-500 font-bold uppercase tracking-[0.2em]">
+              The Watcher v{packageJson.version}
+          </div>
+          <div className="flex items-center justify-center gap-3 text-[9px] text-gray-300 dark:text-gray-600 font-medium">
+              <span>Native: {nativeInfo.version} ({nativeInfo.build})</span>
+              <span className="w-1 h-1 bg-gray-200 dark:bg-gray-700 rounded-full" />
+              <span>Bundle: {nativeInfo.bundleId.slice(0, 8)}</span>
+          </div>
       </div>
     </div>
   );

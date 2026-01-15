@@ -22,14 +22,24 @@ function AppContent() {
   useEffect(() => {
     const checkUpdate = async () => {
         try {
-            // Force sync (download if available)
+            // CRITICAL: Signal that the app is ready to prevent rollbacks
+            await LiveUpdate.ready();
+            
+            console.log("LiveUpdate: Checking for updates...");
+            const currentBundleResult = await LiveUpdate.getCurrentBundle();
+            console.log("LiveUpdate: Current Bundle ID:", currentBundleResult.bundleId);
+            const channel = await LiveUpdate.getChannel();
+            console.log("LiveUpdate: Active Channel:", channel);
+
             const result = await LiveUpdate.sync();
-            // If a new bundle is ready, reload immediately to apply it
             if (result.nextBundleId) {
+                console.log("LiveUpdate: New bundle found:", result.nextBundleId);
                 await LiveUpdate.reload();
+            } else {
+                console.log("LiveUpdate: No new bundle found.");
             }
         } catch (e) {
-            console.error("Live Update failed", e);
+            console.error("LiveUpdate: Failed to check or apply update", e);
         }
     };
     checkUpdate();
