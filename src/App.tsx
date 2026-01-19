@@ -17,7 +17,7 @@ const SettingsView = lazy(() => import('./components/views/SettingsView').then(m
 function AppContent() {
   const [tab, setTab] = useState('home');
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const { transactions, loading, permissionStatus, requestPermission, refresh, addTransaction } = useSmsReader();
+  const { transactions, loading, permissionStatus, requestPermission, refresh, addTransaction, updateTransaction, toggleSoftDelete, renameTransaction } = useSmsReader();
 
   useEffect(() => {
     const checkUpdate = async () => {
@@ -55,11 +55,11 @@ function AppContent() {
 
   const renderContent = () => {
     switch (tab) {
-      case 'home': return <HomeView transactions={transactions} onRefresh={refresh} />;
+      case 'home': return <HomeView transactions={transactions} onRefresh={refresh} onUpdate={updateTransaction} onToggleDelete={toggleSoftDelete} onRename={renameTransaction} />;
       case 'analytics': return <AnalyticsView transactions={transactions} />;
       case 'history': return <HistoryView transactions={transactions} />;
       case 'settings': return <SettingsView />;
-      default: return <HomeView transactions={transactions} onRefresh={refresh} />;
+      default: return <HomeView transactions={transactions} onRefresh={refresh} onUpdate={updateTransaction} onToggleDelete={toggleSoftDelete} onRename={renameTransaction} />;
     }
   };
 

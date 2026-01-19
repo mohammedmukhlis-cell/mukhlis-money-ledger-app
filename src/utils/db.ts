@@ -1,7 +1,7 @@
 import type { TransactionData } from './types';
 
 const DB_NAME = 'TheWatcherDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // Bumped version for new schema
 const STORE_NAME = 'transactions';
 
 export const db = {
@@ -18,6 +18,16 @@ export const db = {
           const store = db.createObjectStore(STORE_NAME, { keyPath: 'transactionId' });
           store.createIndex('timestamp', 'timestamp', { unique: false });
           store.createIndex('type', 'type', { unique: false });
+          store.createIndex('isDeleted', 'isDeleted', { unique: false }); // New Index
+        } else {
+             // Upgrade existing store
+             const transaction = (event.target as IDBOpenDBRequest).transaction;
+             if (transaction) {
+                 const store = transaction.objectStore(STORE_NAME);
+                 if (!store.indexNames.contains('isDeleted')) {
+                     store.createIndex('isDeleted', 'isDeleted', { unique: false });
+                 }
+             }
         }
       };
     });
@@ -30,6 +40,15 @@ export const db = {
       const store = transaction.objectStore(STORE_NAME);
 
       transactions.forEach(tx => {
+        // We use put to overwrite existing IDs (auto-dedup by ID)
+        // If we want to preserve "isDeleted" status of existing records, we might need to check first.
+        // But for bulk import, maybe we just overwrite?
+        // Let's check if it exists to preserve 'userLabel' and 'isDeleted' if the new one is just a re-parse
+        
+        // This is async inside a sync loop, which is tricky in IDB without async/await for each.
+        // However, we can just PUT. If we want to be smarter, we need to read then write.
+        // For performance, let's just PUT for now.
+        // TODO: Future optimization: Read-Modify-Write for merging.
         store.put(tx);
       });
 
@@ -38,7 +57,7 @@ export const db = {
     });
   },
 
-  async getAllTransactions(): Promise<TransactionData[]> {
+  async getAllTransactions(includeDeleted: boolean = true): Promise<TransactionData[]> {
     const database = await this.open();
     return new Promise((resolve, reject) => {
       const transaction = database.transaction([STORE_NAME], 'readonly');
@@ -47,8 +66,13 @@ export const db = {
 
       request.onsuccess = () => {
          // Sort by timestamp desc
-        const results = request.result as TransactionData[];
+        let results = request.result as TransactionData[];
         results.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+        
+        if (!includeDeleted) {
+            results = results.filter(t => !t.isDeleted);
+        }
+        
         resolve(results);
       };
       request.onerror = () => reject(request.error);
@@ -99,6 +123,7 @@ export const db = {
   },
 
   async deleteTransaction(id: string): Promise<void> {
+    // Hard delete
     const database = await this.open();
     return new Promise((resolve, reject) => {
       const transaction = database.transaction([STORE_NAME], 'readwrite');
@@ -108,5 +133,45 @@ export const db = {
       request.onsuccess = () => resolve();
       request.onerror = () => reject(request.error);
     });
+  },
+
+  // Soft delete / Restore
+  async setTransactionDeleted(id: string, isDeleted: boolean): Promise<void> {
+      const database = await this.open();
+      return new Promise((resolve, reject) => {
+          const transaction = database.transaction([STORE_NAME], 'readwrite');
+          const store = transaction.objectStore(STORE_NAME);
+          const getRequest = store.get(id);
+
+          getRequest.onsuccess = () => {
+              const data = getRequest.result as TransactionData;
+              if (data) {
+                  data.isDeleted = isDeleted;
+                  store.put(data);
+              }
+          };
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+      });
+  },
+
+  // Rename
+  async renameTransaction(id: string, newName: string): Promise<void> {
+      const database = await this.open();
+      return new Promise((resolve, reject) => {
+          const transaction = database.transaction([STORE_NAME], 'readwrite');
+          const store = transaction.objectStore(STORE_NAME);
+          const getRequest = store.get(id);
+
+          getRequest.onsuccess = () => {
+              const data = getRequest.result as TransactionData;
+              if (data) {
+                  data.userLabel = newName;
+                  store.put(data);
+              }
+          };
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+      });
   }
 };

@@ -3,7 +3,7 @@ export type TransactionType = 'SENT' | 'RECEIVED' | 'PAYBILL' | 'BUY_GOODS' | 'W
 export interface TransactionData {
   transactionId: string;
   deviceId?: string; // Added device identifier
-  provider: 'MPESA' | 'AIRTEL_MONEY' | 'CASH' | 'UNKNOWN';
+  provider: string; // Changed to string to support any provider
   type: TransactionType;
   amount: number;
   balance?: number;
@@ -14,6 +14,12 @@ export interface TransactionData {
   category?: string; // e.g., 'Family', 'Business', 'Bills'
   senderPhoneNumber?: string;
   recipientPhoneNumber?: string;
+  
+  // New fields for "The Watcher.int" overhaul
+  isDeleted?: boolean; // Soft delete flag
+  userLabel?: string; // User-defined name for the transaction
+  groupId?: string; // For linking duplicate/related transactions
+  originalBody?: string; // In case we modify rawMessage
 }
 
 export interface ParseResult {

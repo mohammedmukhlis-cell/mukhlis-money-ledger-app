@@ -12,9 +12,14 @@ export const HistoryView = ({ transactions }: HistoryViewProps) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'ALL' | 'SENT' | 'RECEIVED'>('ALL');
   const [selectedTx, setSelectedTx] = useState<TransactionData | null>(null);
-  const { updateTransaction, deleteTransaction } = useSmsReader();
+  const { updateTransaction, toggleSoftDelete, renameTransaction } = useSmsReader();
 
   const filtered = transactions.filter(t => {
+    // Exclude deleted by default in HistoryView, or show them? 
+    // Usually history shows everything, but deleted should probably be hidden or marked.
+    // Let's hide deleted for now to be consistent with "Clean UI", user can see them in Home if toggled.
+    if (t.isDeleted) return false;
+
     const matchesSearch = t.otherParty.toLowerCase().includes(search.toLowerCase()) || 
                           t.transactionId.toLowerCase().includes(search.toLowerCase());
     
@@ -76,7 +81,9 @@ export const HistoryView = ({ transactions }: HistoryViewProps) => {
                     className="flex items-center justify-between bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 cursor-pointer active:scale-[0.98] transition"
                 >
                     <div className="flex flex-col">
-                    <span className="font-semibold text-gray-900 dark:text-white text-sm">{t.otherParty}</span>
+                    <span className="font-semibold text-gray-900 dark:text-white text-sm">
+                        {t.userLabel || t.otherParty}
+                    </span>
                     <span className="text-xs text-gray-400">{t.timestamp.toLocaleDateString()} • {t.transactionId}</span>
                     {t.category && <span className="text-[10px] text-blue-500 mt-0.5 uppercase font-bold">{t.category}</span>}
                     </div>
@@ -97,7 +104,8 @@ export const HistoryView = ({ transactions }: HistoryViewProps) => {
         onClose={() => setSelectedTx(null)}
         transaction={selectedTx}
         onUpdate={updateTransaction}
-        onDelete={deleteTransaction}
+        onToggleDelete={toggleSoftDelete}
+        onRename={renameTransaction}
       />
     </div>
   );

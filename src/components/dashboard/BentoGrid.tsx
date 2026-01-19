@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { StatCard } from './StatCard';
-import { TrendingUp, TrendingDown, Smartphone, ShieldCheck, Wallet, Eye, EyeOff } from 'lucide-react';
+import { TrendingUp, TrendingDown, Smartphone, ShieldCheck, Wallet, Eye, EyeOff, CreditCard } from 'lucide-react';
 import type { TransactionData } from '../../utils/types';
 
 interface BentoGridProps {
@@ -15,41 +15,60 @@ export const BentoGrid: React.FC<BentoGridProps> = ({ transactions }) => {
     const currentMonth = now.getMonth();
     const currentYear = now.getFullYear();
     
-    // Total Balances (latest from each provider)
-    const mpesaTxns = transactions.filter(t => t.provider === 'MPESA').sort((a,b) => b.timestamp.getTime() - a.timestamp.getTime());
-    const airtelTxns = transactions.filter(t => t.provider === 'AIRTEL_MONEY').sort((a,b) => b.timestamp.getTime() - a.timestamp.getTime());
+    // 1. Calculate Balances per Provider
+    const balances: Record<string, number> = {};
+    const processedProviders = new Set<string>();
+
+    // Sort by date desc
+    const sorted = [...transactions].sort((a,b) => b.timestamp.getTime() - a.timestamp.getTime());
     
-    const latestMpesaBalance = mpesaTxns.find(t => t.balance !== undefined)?.balance || 0;
-    const latestAirtelBalance = airtelTxns.find(t => t.balance !== undefined)?.balance || 0;
-    
-    // Monthly aggregation & Cash Wallet
+    // Find latest balance for each provider
+    sorted.forEach(t => {
+        if (!t.isDeleted && t.balance !== undefined && !processedProviders.has(t.provider)) {
+            balances[t.provider] = t.balance;
+            processedProviders.add(t.provider);
+        }
+    });
+
+    // Handle Cash (Accumulative)
+    // If 'CASH' provider exists, we might want to sum it up manually if no balance field?
+    // Current logic assumes 'CASH' transactions might not have 'balance' field but implies wallet.
+    // Let's keep the manual cash logic if 'CASH' is not in the balance map
+    if (!balances['CASH']) {
+        let cash = 0;
+        transactions.forEach(t => {
+            if (t.isDeleted) return;
+            if (t.type === 'WITHDRAW') cash += t.amount;
+            else if (t.provider === 'CASH') {
+                if (t.type === 'MANUAL_INCOME') cash += t.amount;
+                else if (t.type === 'MANUAL_EXPENSE') cash -= t.amount;
+            }
+        });
+        if (cash !== 0) balances['CASH'] = cash;
+    }
+
+    const totalBalance = Object.values(balances).reduce((sum, val) => sum + val, 0);
+
+    // 2. Monthly Flows
     let income = 0;
     let expense = 0;
-    let cashBalance = 0;
-
+    
     transactions.forEach(t => {
-        // Cash Wallet Logic (All Time)
-        if (t.type === 'WITHDRAW') {
-            cashBalance += t.amount; // Withdrawals add to physical cash
-        } else if (t.provider === 'CASH') {
-            if (t.type === 'MANUAL_INCOME') cashBalance += t.amount;
-            else if (t.type === 'MANUAL_EXPENSE') cashBalance -= t.amount;
-        }
-
-        // Monthly Flow Logic
+        if (t.isDeleted) return;
         if (t.timestamp.getMonth() === currentMonth && t.timestamp.getFullYear() === currentYear) {
             if (t.type === 'RECEIVED' || t.type === 'MANUAL_INCOME') income += t.amount;
-            else if (['SENT', 'PAYBILL', 'BUY_GOODS', 'WITHDRAW', 'AIRTIME', 'MANUAL_EXPENSE'].includes(t.type)) expense += t.amount;
+            else if (!['UNKNOWN', 'Balance Check'].includes(t.category || '') && t.type !== 'AIRTIME') { 
+                // Exclude transfers? Maybe. For now include all outflows.
+                expense += t.amount;
+            }
         }
     });
 
     return {
         income,
         expense,
-        mpesaBalance: latestMpesaBalance,
-        airtelBalance: latestAirtelBalance,
-        cashBalance,
-        totalBalance: latestMpesaBalance + latestAirtelBalance + cashBalance
+        balances,
+        totalBalance
     };
   }, [transactions]);
 
@@ -58,8 +77,25 @@ export const BentoGrid: React.FC<BentoGridProps> = ({ transactions }) => {
       return new Intl.NumberFormat('en-KE', { style: 'currency', currency: 'KES', maximumFractionDigits: 0 }).format(amount);
   };
 
+  const getProviderIcon = (provider: string) => {
+      const p = provider.toLowerCase();
+      if (p.includes('mpesa')) return <Smartphone size={14} className="text-emerald-400" />;
+      if (p.includes('airtel')) return <Smartphone size={14} className="text-rose-400" />;
+      if (p.includes('cash')) return <Wallet size={14} className="text-blue-400" />;
+      return <CreditCard size={14} className="text-purple-400" />;
+  };
+  
+  const getProviderColor = (provider: string) => {
+      const p = provider.toLowerCase();
+      if (p.includes('mpesa')) return 'bg-emerald-500/20';
+      if (p.includes('airtel')) return 'bg-rose-500/20';
+      if (p.includes('cash')) return 'bg-blue-500/20';
+      return 'bg-purple-500/20';
+  };
+
   return (
     <div className="grid grid-cols-2 gap-3 mb-6">
+      {/* Main Liquidity Card */}
       <div className="col-span-2 bg-gradient-to-br from-gray-900 to-gray-800 rounded-[32px] p-6 text-white shadow-xl relative overflow-hidden">
         <div className="relative z-10 flex flex-col gap-4">
             <div className="flex justify-between items-start">
@@ -72,34 +108,19 @@ export const BentoGrid: React.FC<BentoGridProps> = ({ transactions }) => {
                 </button>
             </div>
             
+            {/* Dynamic Provider Balances */}
             <div className="grid grid-cols-3 gap-4 pt-2 border-t border-white/10">
-                <div className="flex items-center gap-2">
-                    <div className="p-1.5 bg-emerald-500/20 rounded-lg">
-                        <Smartphone size={14} className="text-emerald-400" />
+                {Object.entries(stats.balances).slice(0, 3).map(([provider, balance]) => (
+                    <div key={provider} className="flex items-center gap-2">
+                        <div className={`p-1.5 rounded-lg ${getProviderColor(provider)}`}>
+                            {getProviderIcon(provider)}
+                        </div>
+                        <div className="overflow-hidden">
+                            <p className="text-[10px] text-gray-400 font-bold uppercase truncate">{provider}</p>
+                            <p className="text-sm font-bold truncate">{formatCurrency(balance)}</p>
+                        </div>
                     </div>
-                    <div>
-                        <p className="text-[10px] text-gray-400 font-bold uppercase">Safaricom</p>
-                        <p className="text-sm font-bold">{formatCurrency(stats.mpesaBalance)}</p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2">
-                    <div className="p-1.5 bg-rose-500/20 rounded-lg">
-                        <Smartphone size={14} className="text-rose-400" />
-                    </div>
-                    <div>
-                        <p className="text-[10px] text-gray-400 font-bold uppercase">Airtel</p>
-                        <p className="text-sm font-bold">{formatCurrency(stats.airtelBalance)}</p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2">
-                    <div className="p-1.5 bg-blue-500/20 rounded-lg">
-                        <Wallet size={14} className="text-blue-400" />
-                    </div>
-                    <div>
-                        <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tighter">Cash</p>
-                        <p className="text-sm font-bold">{formatCurrency(stats.cashBalance)}</p>
-                    </div>
-                </div>
+                ))}
             </div>
         </div>
         <div className="absolute right-[-10%] bottom-[-10%] opacity-5 rotate-12">
@@ -122,6 +143,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({ transactions }) => {
         delay={200}
       />
       
+      {/* Monthly Target (Optional) */}
       <div className="col-span-2 bg-white dark:bg-gray-800 p-5 rounded-[28px] border border-gray-100 dark:border-gray-700 shadow-sm animate-fade-in" style={{animationDelay: '300ms'}}>
          <div className="flex justify-between items-center mb-2">
             <h4 className="font-bold text-gray-500 dark:text-gray-400 text-[10px] uppercase tracking-wider">Monthly Spend Target</h4>
@@ -135,7 +157,6 @@ export const BentoGrid: React.FC<BentoGridProps> = ({ transactions }) => {
                 style={{ width: `${Math.min(100, (stats.expense / 50000) * 100)}%` }} 
             />
          </div>
-         <p className="text-[10px] text-gray-400 mt-2 font-medium italic">Spending velocity is normal.</p>
       </div>
     </div>
   );

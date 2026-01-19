@@ -167,10 +167,38 @@ export const useSmsReader = () => {
       setTransactions(prev => prev.map(t => t.transactionId === tx.transactionId ? tx : t));
   }, []);
 
+  // Hard Delete
   const deleteTransaction = useCallback(async (id: string) => {
       await db.deleteTransaction(id);
       setTransactions(prev => prev.filter(t => t.transactionId !== id));
   }, []);
 
-  return { transactions, loading, permissionStatus, requestPermission, refresh: syncMessages, addTransaction: addManualTransaction, updateTransaction, deleteTransaction };
+  // Soft Delete / Restore
+  const toggleSoftDelete = useCallback(async (id: string, isDeleted: boolean) => {
+      await db.setTransactionDeleted(id, isDeleted);
+      setTransactions(prev => prev.map(t => 
+          t.transactionId === id ? { ...t, isDeleted } : t
+      ));
+  }, []);
+
+  // Rename
+  const renameTransaction = useCallback(async (id: string, newName: string) => {
+      await db.renameTransaction(id, newName);
+      setTransactions(prev => prev.map(t => 
+          t.transactionId === id ? { ...t, userLabel: newName } : t
+      ));
+  }, []);
+
+  return { 
+      transactions, 
+      loading, 
+      permissionStatus, 
+      requestPermission, 
+      refresh: syncMessages, 
+      addTransaction: addManualTransaction, 
+      updateTransaction, 
+      deleteTransaction,
+      toggleSoftDelete,
+      renameTransaction
+  };
 };
