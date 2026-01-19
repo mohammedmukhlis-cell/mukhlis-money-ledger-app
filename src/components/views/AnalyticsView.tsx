@@ -1,9 +1,10 @@
 import { useState, useMemo, useEffect } from 'react';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer, YAxis, CartesianGrid } from 'recharts';
 import type { TransactionData } from '../../utils/types';
-import { Settings as SettingsIcon, Sparkles, TrendingUp, TrendingDown, Plus, Repeat, Calendar } from 'lucide-react';
+import { Settings as SettingsIcon, Sparkles, TrendingUp, TrendingDown, Plus, Repeat, Calendar as CalendarIcon } from 'lucide-react';
 import { BudgetSetupModal } from '../ui/BudgetSetupModal';
 import { calculateDynamicBudgets } from '../../utils/analytics';
+import { startOfMonth, endOfMonth, subMonths, format, isSameMonth, isSameYear, eachDayOfInterval, eachMonthOfInterval } from 'date-fns';
 
 interface AnalyticsViewProps {
   transactions: TransactionData[];
@@ -25,7 +26,7 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
 
   const suggestions = useMemo(() => calculateDynamicBudgets(transactions), [transactions]);
 
-  // Detect Recurring Payments (Ghost Subscriptions)
+  // Detect Recurring Payments
   const recurringPayments = useMemo(() => {
       const groups: Record<string, TransactionData[]> = {};
       
@@ -65,19 +66,155 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
       setBudgets(newBudgets);
   };
 
-  // Calendar Data
+  const expenseTypes = ['SENT', 'PAYBILL', 'BUY_GOODS', 'WITHDRAW', 'AIRTIME', 'MANUAL_EXPENSE'];
+
+  // --- CHART DATA LOGIC ---
+  const chartData = useMemo(() => {
+    const now = new Date();
+    let dataPoints: { name: string; date: Date; [key: string]: any }[] = [];
+    let keys = new Set<string>();
+
+    const expenseTxns = transactions.filter(t => expenseTypes.includes(t.type));
+
+    if (period === 'daily') {
+        // Filter: Current month to date
+        const start = startOfMonth(now);
+        const days = eachDayOfInterval({ start, end: now });
+
+        dataPoints = days.map(day => {
+            const dayTxns = expenseTxns.filter(t => isSameMonth(t.timestamp, day) && t.timestamp.getDate() === day.getDate());
+            const point: any = { name: format(day, 'd'), date: day, total: 0 };
+            
+            dayTxns.forEach(t => {
+                const cat = t.category || 'Uncategorized';
+                keys.add(cat);
+                point[cat] = (point[cat] || 0) + t.amount;
+                point.total += t.amount;
+            });
+            return point;
+        });
+
+    } else if (period === 'monthly') {
+        // Filter: Current month + prev 3 months
+        const start = startOfMonth(subMonths(now, 3));
+        const months = eachMonthOfInterval({ start, end: now });
+
+        dataPoints = months.map(month => {
+            const monthTxns = expenseTxns.filter(t => isSameMonth(t.timestamp, month) && isSameYear(t.timestamp, month));
+            const point: any = { name: format(month, 'MMM'), date: month, total: 0 };
+
+            monthTxns.forEach(t => {
+                const cat = t.category || 'Uncategorized';
+                keys.add(cat);
+                point[cat] = (point[cat] || 0) + t.amount;
+                point.total += t.amount;
+            });
+            return point;
+        });
+
+    } else if (period === 'yearly') {
+        // Filter: Past 12 months (excluding current month)
+        // E.g., if now is Jan 2026, show Jan 2025 - Dec 2025
+        const end = endOfMonth(subMonths(now, 1));
+        const start = startOfMonth(subMonths(now, 12));
+        
+        // Safety check if app is new and 'start' is in future or invalid relative to data (unlikely with date-fns)
+        const months = eachMonthOfInterval({ start, end });
+
+        dataPoints = months.map(month => {
+            const monthTxns = expenseTxns.filter(t => isSameMonth(t.timestamp, month) && isSameYear(t.timestamp, month));
+            const point: any = { name: format(month, 'MMM'), date: month, total: 0 };
+
+            monthTxns.forEach(t => {
+                const cat = t.category || 'Uncategorized';
+                keys.add(cat);
+                point[cat] = (point[cat] || 0) + t.amount;
+                point.total += t.amount;
+            });
+            return point;
+        });
+    }
+
+    return { data: dataPoints, keys: Array.from(keys) };
+  }, [transactions, period]);
+
+  // --- HEADER METRICS LOGIC ---
+  const headerMetrics = useMemo(() => {
+      const now = new Date();
+      const expenseTxns = transactions.filter(t => expenseTypes.includes(t.type));
+      
+      if (period === 'daily' || period === 'monthly') {
+          // Card 1: This Month Total
+          const thisMonthTotal = expenseTxns
+            .filter(t => isSameMonth(t.timestamp, now) && isSameYear(t.timestamp, now))
+            .reduce((sum, t) => sum + t.amount, 0);
+
+          // Card 2: Last Month Total
+          const lastMonth = subMonths(now, 1);
+          const lastMonthTotal = expenseTxns
+            .filter(t => isSameMonth(t.timestamp, lastMonth) && isSameYear(t.timestamp, lastMonth))
+            .reduce((sum, t) => sum + t.amount, 0);
+          
+          return {
+              title1: 'This Month',
+              value1: thisMonthTotal,
+              title2: 'Last Month',
+              value2: lastMonthTotal
+          };
+      } else {
+          // Yearly View
+          // Card 1: Last 12 Months Total (matches chart)
+          const chartTotal = chartData.data.reduce((sum, p) => sum + p.total, 0);
+          
+          // Card 2: Average per Month (over displayed period)
+          const avg = chartData.data.length > 0 ? chartTotal / chartData.data.length : 0;
+
+          return {
+              title1: 'Past 12 Months',
+              value1: chartTotal,
+              title2: 'Monthly Average',
+              value2: avg
+          };
+      }
+  }, [transactions, period, chartData]);
+
+  const currentMonthSpending = useMemo(() => {
+      const now = new Date();
+      const spending: Record<string, number> = {};
+      
+      transactions
+        .filter(t => expenseTypes.includes(t.type))
+        .filter(t => isSameMonth(t.timestamp, now) && isSameYear(t.timestamp, now))
+        .forEach(t => {
+           const c = t.category || 'Uncategorized';
+           spending[c] = (spending[c] || 0) + t.amount;
+        });
+      
+      return spending;
+  }, [transactions]);
+
+  const categories = useMemo(() => {
+     const cat: Record<string, number> = {};
+     transactions
+       .filter(t => expenseTypes.includes(t.type))
+       .forEach(t => {
+          const c = t.category || 'Uncategorized';
+          cat[c] = (cat[c] || 0) + t.amount;
+       });
+     return Object.entries(cat).sort((a, b) => b[1] - a[1]);
+  }, [transactions]);
+
+  // Calendar Data (Keep as is, strictly current month)
   const calendarData = useMemo(() => {
       const now = new Date();
-      const year = now.getFullYear();
-      const month = now.getMonth();
-      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const daysInMonth = endOfMonth(now).getDate();
       const dailyFlow: Record<number, number> = {};
 
       transactions.forEach(t => {
-          if (t.timestamp.getMonth() === month && t.timestamp.getFullYear() === year) {
+          if (isSameMonth(t.timestamp, now) && isSameYear(t.timestamp, now)) {
               const day = t.timestamp.getDate();
               const isIncome = ['RECEIVED', 'MANUAL_INCOME', 'WITHDRAW'].includes(t.type);
-              const isExpense = ['SENT', 'PAYBILL', 'BUY_GOODS', 'AIRTIME', 'MANUAL_EXPENSE'].includes(t.type);
+              const isExpense = expenseTypes.includes(t.type);
               
               if (isIncome) dailyFlow[day] = (dailyFlow[day] || 0) + t.amount;
               if (isExpense) dailyFlow[day] = (dailyFlow[day] || 0) - t.amount;
@@ -90,76 +227,9 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
       }));
   }, [transactions]);
 
-  // Chart Data (Stacked)
-  const chartData = useMemo(() => {
-    const grouped: Record<string, Record<string, number>> = {};
-    const allCategories = new Set<string>();
-    
-    const sortedTxns = [...transactions]
-      .filter(t => ['SENT', 'PAYBILL', 'BUY_GOODS', 'WITHDRAW', 'AIRTIME', 'MANUAL_EXPENSE'].includes(t.type))
-      .sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
-
-    sortedTxns.forEach(t => {
-      let key = '';
-      const d = t.timestamp;
-      
-      if (period === 'daily') {
-          key = d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }); 
-      } else if (period === 'monthly') {
-          key = d.toLocaleDateString('en-GB', { month: 'short', year: '2-digit' });
-      } else {
-          key = d.getFullYear().toString();
-      }
-
-      if (!grouped[key]) grouped[key] = {};
-      const cat = t.category || 'Uncategorized';
-      grouped[key][cat] = (grouped[key][cat] || 0) + t.amount;
-      allCategories.add(cat);
-    });
-
-    const result = Object.entries(grouped).map(([name, cats]) => {
-        const item: any = { name, total: 0 };
-        Object.entries(cats).forEach(([cat, val]) => {
-            item[cat] = val;
-            item.total += val;
-        });
-        return item;
-    });
-    
-    const sliced = period === 'daily' ? result.slice(-14) : (period === 'monthly' ? result.slice(-12) : result.slice(-5));
-    return { data: sliced, keys: Array.from(allCategories) };
-  }, [transactions, period]);
-
-  const totalSpent = chartData.data.reduce((acc: number, curr: any) => acc + (curr.total || 0), 0);
-
-  const currentMonthSpending = useMemo(() => {
-      const now = new Date();
-      const spending: Record<string, number> = {};
-      
-      transactions
-        .filter(t => ['SENT', 'PAYBILL', 'BUY_GOODS', 'WITHDRAW', 'AIRTIME', 'MANUAL_EXPENSE'].includes(t.type))
-        .filter(t => t.timestamp.getMonth() === now.getMonth() && t.timestamp.getFullYear() === now.getFullYear())
-        .forEach(t => {
-           const c = t.category || 'Uncategorized';
-           spending[c] = (spending[c] || 0) + t.amount;
-        });
-      
-      return spending;
-  }, [transactions]);
-
-  const categories = useMemo(() => {
-     const cat: Record<string, number> = {};
-     transactions
-       .filter(t => ['SENT', 'PAYBILL', 'BUY_GOODS', 'WITHDRAW', 'AIRTIME', 'MANUAL_EXPENSE'].includes(t.type))
-       .forEach(t => {
-          const c = t.category || 'Uncategorized';
-          cat[c] = (cat[c] || 0) + t.amount;
-       });
-     return Object.entries(cat).sort((a, b) => b[1] - a[1]);
-  }, [transactions]);
 
   const formatAmount = (amount: number) => {
-      return amount.toLocaleString();
+      return amount.toLocaleString(undefined, { maximumFractionDigits: 0 });
   };
 
   const getCategoryColor = (category: string) => {
@@ -177,6 +247,8 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
     };
     return colors[category] || '#3B82F6';
   };
+
+  const totalSpent = chartData.data.reduce((acc: number, curr: any) => acc + (curr.total || 0), 0);
 
   return (
     <div className="pb-24 pt-4 px-4 space-y-6 animate-fade-in min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -231,11 +303,17 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
           </div>
       )}
 
-      {/* Chart Block Moved Here */}
+      {/* Main Chart Block */}
       <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm h-80 flex flex-col">
-        <div className="mb-4">
-           <p className="text-xs text-gray-500">Total Spent ({period})</p>
-           <h3 className="text-2xl font-black text-gray-900 dark:text-white">KES {formatAmount(totalSpent)}</h3>
+        <div className="grid grid-cols-2 gap-4 mb-4">
+            <div>
+                <p className="text-xs text-gray-500">{headerMetrics.title1}</p>
+                <h3 className="text-xl font-black text-gray-900 dark:text-white">KES {formatAmount(headerMetrics.value1)}</h3>
+            </div>
+            <div>
+                <p className="text-xs text-gray-500">{headerMetrics.title2}</p>
+                <h3 className="text-xl font-black text-gray-900 dark:text-white">KES {formatAmount(headerMetrics.value2)}</h3>
+            </div>
         </div>
         
         <div className="flex-1 w-full min-h-0">
@@ -266,7 +344,7 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
                     dataKey={key} 
                     stackId="a" 
                     fill={getCategoryColor(key)} 
-                    radius={[0, 0, 0, 0]} // Middle bars square
+                    radius={[0, 0, 0, 0]} 
                   />
               ))}
             </BarChart>
@@ -331,10 +409,10 @@ export const AnalyticsView = ({ transactions }: AnalyticsViewProps) => {
           </div>
       )}
 
-      {/* Cash Flow Calendar Moved Here */}
+      {/* Cash Flow Calendar */}
       <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm">
           <div className="flex items-center gap-2 mb-4">
-              <Calendar size={18} className="text-gray-500" />
+              <CalendarIcon size={18} className="text-gray-500" />
               <h3 className="text-lg font-bold text-gray-900 dark:text-white">Cash Flow (This Month)</h3>
           </div>
           <div className="grid grid-cols-7 gap-2">

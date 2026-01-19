@@ -151,9 +151,6 @@ export const SettingsView = () => {
             <Download size={18} />
             Export to CSV
         </button>
-        <div className="mt-4 text-xs text-gray-400 text-center">
-            <p>Sync Engine Active</p>
-        </div>
       </section>
 
       <section className="bg-white dark:bg-gray-800 p-4 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">

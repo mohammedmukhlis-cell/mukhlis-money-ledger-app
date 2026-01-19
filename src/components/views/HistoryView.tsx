@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { TransactionData } from '../../utils/types';
 import { Search } from 'lucide-react';
+import { TransactionDetailModal } from '../ui/TransactionDetailModal';
+import { useSmsReader } from '../../utils/useSmsReader';
 
 interface HistoryViewProps {
   transactions: TransactionData[];
@@ -9,6 +11,8 @@ interface HistoryViewProps {
 export const HistoryView = ({ transactions }: HistoryViewProps) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'ALL' | 'SENT' | 'RECEIVED'>('ALL');
+  const [selectedTx, setSelectedTx] = useState<TransactionData | null>(null);
+  const { updateTransaction, deleteTransaction } = useSmsReader();
 
   const filtered = transactions.filter(t => {
     const matchesSearch = t.otherParty.toLowerCase().includes(search.toLowerCase()) || 
@@ -66,7 +70,11 @@ export const HistoryView = ({ transactions }: HistoryViewProps) => {
            filtered.map((t) => {
              const isIncome = ['RECEIVED', 'MANUAL_INCOME'].includes(t.type);
              return (
-                <div key={t.transactionId} className="flex items-center justify-between bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700">
+                <div 
+                    key={t.transactionId} 
+                    onClick={() => setSelectedTx(t)}
+                    className="flex items-center justify-between bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 cursor-pointer active:scale-[0.98] transition"
+                >
                     <div className="flex flex-col">
                     <span className="font-semibold text-gray-900 dark:text-white text-sm">{t.otherParty}</span>
                     <span className="text-xs text-gray-400">{t.timestamp.toLocaleDateString()} • {t.transactionId}</span>
@@ -83,6 +91,14 @@ export const HistoryView = ({ transactions }: HistoryViewProps) => {
            })
         )}
       </div>
+
+      <TransactionDetailModal 
+        isOpen={!!selectedTx}
+        onClose={() => setSelectedTx(null)}
+        transaction={selectedTx}
+        onUpdate={updateTransaction}
+        onDelete={deleteTransaction}
+      />
     </div>
   );
 };

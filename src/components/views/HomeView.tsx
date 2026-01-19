@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import type { TransactionData } from '../../utils/types';
-import { RefreshCw, Search, Bell, X } from 'lucide-react';
+import { RefreshCw, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { BentoGrid } from '../dashboard/BentoGrid';
 import { SpendingPulse } from '../dashboard/SpendingPulse';
 import { calculateSpendingVelocity } from '../../utils/analytics';
+import { TransactionDetailModal } from '../ui/TransactionDetailModal';
+import { useSmsReader } from '../../utils/useSmsReader';
 
 interface HomeViewProps {
   transactions: TransactionData[];
@@ -13,6 +15,14 @@ interface HomeViewProps {
 
 export const HomeView = ({ transactions, onRefresh }: HomeViewProps) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedTx, setSelectedTx] = useState<TransactionData | null>(null);
+  
+  // Need to import update/delete methods. 
+  // Since HomeView receives transactions as props, it's better to pass the methods or import useSmsReader here?
+  // Ideally, useSmsReader should be used at the top level, but for methods we can reuse it or receive props.
+  // To avoid refactoring App.tsx completely, let's use the hook here just to get the methods.
+  // This is safe because useSmsReader returns stable callbacks and shares state via DB/Events.
+  const { updateTransaction, deleteTransaction } = useSmsReader();
 
   const handleRefresh = () => {
     onRefresh();
@@ -70,9 +80,6 @@ export const HomeView = ({ transactions, onRefresh }: HomeViewProps) => {
             <button onClick={handleRefresh} className="p-2.5 bg-white/50 dark:bg-gray-800/50 backdrop-blur-md rounded-full text-gray-700 dark:text-gray-200 shadow-sm border border-white/20 active:rotate-180 transition-transform duration-500">
                 <RefreshCw size={18} />
             </button>
-            <button className="p-2.5 bg-white/50 dark:bg-gray-800/50 backdrop-blur-md rounded-full text-gray-700 dark:text-gray-200 shadow-sm border border-white/20">
-                <Bell size={18} />
-            </button>
         </div>
       </header>
 
@@ -113,7 +120,11 @@ export const HomeView = ({ transactions, onRefresh }: HomeViewProps) => {
                                 {txns.map((t) => {
                                     const isIncome = ['RECEIVED', 'MANUAL_INCOME'].includes(t.type);
                                     return (
-                                        <div key={t.transactionId} className="p-4 flex justify-between items-center hover:bg-gray-50 dark:hover:bg-gray-700/50 transition">
+                                        <div 
+                                            key={t.transactionId} 
+                                            onClick={() => setSelectedTx(t)}
+                                            className="p-4 flex justify-between items-center hover:bg-gray-50 dark:hover:bg-gray-700/50 transition cursor-pointer active:scale-[0.98]"
+                                        >
                                             <div className="flex items-center gap-4">
                                                 <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm ${
                                                     isIncome ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-700'
@@ -141,6 +152,14 @@ export const HomeView = ({ transactions, onRefresh }: HomeViewProps) => {
             )}
         </div>
       </main>
+
+      <TransactionDetailModal 
+        isOpen={!!selectedTx}
+        onClose={() => setSelectedTx(null)}
+        transaction={selectedTx}
+        onUpdate={updateTransaction}
+        onDelete={deleteTransaction}
+      />
     </div>
   );
 };

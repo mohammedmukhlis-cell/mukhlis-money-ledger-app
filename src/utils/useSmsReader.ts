@@ -162,5 +162,15 @@ export const useSmsReader = () => {
       setTransactions(prev => [tx, ...prev].sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime()));
   }, []);
 
-  return { transactions, loading, permissionStatus, requestPermission, refresh: syncMessages, addTransaction: addManualTransaction };
+  const updateTransaction = useCallback(async (tx: TransactionData) => {
+      await db.updateTransaction(tx);
+      setTransactions(prev => prev.map(t => t.transactionId === tx.transactionId ? tx : t));
+  }, []);
+
+  const deleteTransaction = useCallback(async (id: string) => {
+      await db.deleteTransaction(id);
+      setTransactions(prev => prev.filter(t => t.transactionId !== id));
+  }, []);
+
+  return { transactions, loading, permissionStatus, requestPermission, refresh: syncMessages, addTransaction: addManualTransaction, updateTransaction, deleteTransaction };
 };
