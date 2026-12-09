@@ -1,0 +1,70 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas-light: #F7F7F5;
+  --color-surface-light: #FFFFFF;
+  --color-border-light: #E4E4E0;
+
+  --color-canvas-dark: #09090B;
+  --color-surface-dark: #111114;
+  --color-elevated-dark: #18181C;
+  --color-border-dark: #232329;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: var(--color-canvas-light);
+    color: #111114;
+    overscroll-behavior-y: contain;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: var(--color-canvas-dark);
+    color: #F4F4F5;
+  }
+}
+
+@layer utilities {
+  .pb-safe {
+    padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .hide-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .fintech-card {
+    @apply bg-white dark:bg-[#111114] border border-[#E4E4E0] dark:border-[#232329] rounded-2xl;
+  }
+
+  .fintech-subcard {
+    @apply bg-[#F7F7F5] dark:bg-[#18181C] border border-[#E4E4E0] dark:border-[#232329] rounded-xl;
+  }
+}
