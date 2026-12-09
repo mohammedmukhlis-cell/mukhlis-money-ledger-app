@@ -13,70 +13,70 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onOpenGuide,
 }) => {
   return (
-    <div className="min-h-screen bg-[#F7F7F5] dark:bg-[#09090B] flex flex-col items-center justify-center p-5">
-      <div className="fintech-card w-full max-w-md p-6 sm:p-7">
+    <div className="min-h-screen bg-[#F4F6FA] dark:bg-[#0B0D12] flex flex-col items-center justify-center p-5">
+      <div className="glass-hero w-full max-w-md p-6 sm:p-7 animate-sheet">
         <div className="flex items-center gap-3 mb-5">
-          <div className="w-10 h-10 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center">
-            <ShieldCheck size={20} />
+          <div className="w-11 h-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-lg shadow-emerald-600/20">
+            <ShieldCheck size={22} />
           </div>
           <div>
-            <h1 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 tracking-tight">
+            <h1 className="text-xl font-bold text-slate-950 dark:text-white tracking-tight">
               The Watcher
             </h1>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Private offline ledger for M-Pesa, Airtel Money & Banks
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Simple M-Pesa, Airtel Money & bank tracking on your phone
             </p>
           </div>
         </div>
 
         <div className="space-y-3 mb-6">
-          <div className="fintech-subcard p-3.5 flex gap-3">
+          <div className="glass-subcard p-3.5 flex gap-3">
             <Lock size={17} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
             <div>
-              <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                100% On-Device Processing
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                Everything Stays on Your Phone
               </p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
-                Zero analytics, zero telemetry, zero servers. All parsing and IndexedDB storage happen locally on your device.
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                No sign-ups, no cloud accounts, and zero ads. Your money data never leaves your device.
               </p>
             </div>
           </div>
 
-          <div className="fintech-subcard p-3.5 flex gap-3">
-            <Smartphone size={17} className="text-zinc-700 dark:text-zinc-300 shrink-0 mt-0.5" />
+          <div className="glass-subcard p-3.5 flex gap-3">
+            <Smartphone size={17} className="text-sky-600 dark:text-sky-400 shrink-0 mt-0.5" />
             <div>
-              <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                Filtered Financial SMS Access
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                Only Money Messages Are Read
               </p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
-                Reads only transaction messages from financial senders (M-Pesa, Airtel Money, Kenyan banks) — personal chats and OTPs are ignored natively.
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                Automatically organizes M-Pesa, Airtel Money, and bank alerts — personal chats and login codes are ignored.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           <button
             type="button"
             onClick={onGrantPermissions}
-            className="w-full py-3 px-4 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-sm font-semibold active:scale-[0.98] transition-transform"
+            className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold active:scale-[0.98] transition-all shadow-lg shadow-emerald-600/20"
           >
-            Allow Financial SMS Sync
+            Allow Money SMS Access
           </button>
           <button
             type="button"
             onClick={onContinueOfflineManual}
-            className="w-full py-2.5 px-4 rounded-xl text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 transition-colors"
+            className="w-full py-2.5 px-4 rounded-xl text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors"
           >
-            Continue without SMS permission (manual / restore mode)
+            Set up manually instead (or restore backup)
           </button>
           {onOpenGuide && (
             <button
               type="button"
               onClick={onOpenGuide}
-              className="w-full py-2 px-4 rounded-xl text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline transition-colors"
+              className="w-full py-2 px-4 rounded-xl text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline transition-colors"
             >
-              See how it works (Quick Guide)
+              See how it works (Quick Tour)
             </button>
           )}
         </div>

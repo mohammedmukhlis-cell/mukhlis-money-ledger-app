@@ -18,44 +18,44 @@ interface GuideModalProps {
 
 const SLIDES = [
   {
-    title: 'Private Local Sync',
-    subtitle: 'Your financial inbox, processed strictly on your phone.',
-    body: 'The Watcher reads only transaction SMS from M-Pesa, Airtel Money, and Kenyan banks directly on your device. Personal chats and OTP codes are ignored natively. Tap Sync anytime to pull new messages.',
-    tip: 'Want card & wallet notifications too? Turn on Notification Listener in Settings.',
+    title: 'Reads Only Money Messages',
+    subtitle: 'Your personal texts and one-time codes stay private.',
+    body: 'The Watcher reads only payment alerts from M-Pesa, Airtel Money, and banks right on your phone. Nothing is ever uploaded anywhere. Tap Sync anytime to pull in your newest transactions.',
+    tip: 'Want card & app alerts too? Turn on Read Payment App Alerts in Settings.',
     Icon: Smartphone,
-    accent: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+    accent: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/12 border-emerald-500/25',
   },
   {
-    title: 'Net Liquidity & Cash Withdrawn',
-    subtitle: 'Track real balances without imaginary cash math.',
-    body: 'Net Liquidity adds up only your verified digital balances (M-Pesa, Airtel Money, and Bank). Agent cash withdrawals are counted as spent and tracked under Cash Withdrawn so they never inflate your total.',
-    tip: 'Tap the eye icon on the balance card whenever you want to mask numbers in public.',
+    title: 'Balance Orb & Bubbles',
+    subtitle: 'See everything at one calm glance on Page 1.',
+    body: 'The glowing blue orb shows your Total Balance across M-Pesa, Airtel Money, and Bank. Wallet bubbles scale by size. Cash Withdrawn counts cash taken out this month as spent so it never inflates your balance.',
+    tip: 'Tap the orb or eye icon anytime to hide numbers in public. Swipe left or tap the bottom dashes to switch pages.',
     Icon: Wallet,
-    accent: 'text-zinc-900 dark:text-zinc-100 bg-zinc-900/5 dark:bg-zinc-100/10 border-[#E4E4E0] dark:border-[#232329]',
+    accent: 'text-blue-600 dark:text-blue-400 bg-blue-500/12 border-blue-500/25',
   },
   {
-    title: 'Insights, Budgets & Hidden Fees',
-    subtitle: 'Spot leaks before they drain the month.',
-    body: 'Switch between 7D, 30D, and 12M views to inspect spending vs income, category shares, all transaction & access fees paid, and recurring merchant bills detected automatically.',
-    tip: 'Tap Budgets on the Home screen to set monthly caps per category with progress bars.',
+    title: 'Where Your Money Went',
+    subtitle: 'Swipe left to Spending for charts, fees & monthly limits.',
+    body: 'Check Money In vs Money Out for This Month, Last Month, 30 Days, or 1 Year, plus fees you paid, regular bills, and monthly Budgets. Tap any category bar to jump straight to those transactions.',
+    tip: 'You can also tap Money In or Money Out on Page 1 to jump directly to Spending.',
     Icon: PieChart,
-    accent: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20',
+    accent: 'text-amber-600 dark:text-amber-400 bg-amber-500/12 border-amber-500/25',
   },
   {
-    title: 'Ledger, Search & Auto-Rules',
-    subtitle: 'Correct any entry once and automate the rest.',
-    body: 'Search across thousands of records by merchant, confirmation code, category, or note. Tap any row to re-categorize it, add a note, or mark transfers between your own accounts so they do not inflate spending.',
-    tip: 'Use the + button to log cash or custom entries, and add keyword Category Rules in Settings.',
+    title: 'Easy History & Smart Memory',
+    subtitle: 'Fix a category once and the app remembers forever.',
+    body: 'Open History to search by person, shop, category, or note. Tap any transaction to rename it or change its category — tick "Always put this shop under..." and the app learns it for next time.',
+    tip: 'Use the + dash button at the bottom anytime to add cash you spent or received by hand.',
     Icon: ListFilter,
-    accent: 'text-sky-600 dark:text-sky-400 bg-sky-500/10 border-sky-500/20',
+    accent: 'text-violet-600 dark:text-violet-400 bg-violet-500/12 border-violet-500/25',
   },
   {
-    title: 'Security, Backups & Updates',
-    subtitle: 'Zero servers. Full control.',
-    body: 'Lock the app with Fingerprint/PIN and block app-switcher screenshots in Settings. Export encrypted AES-256 backups anytime. Whenever a new release is pushed, you will see an update prompt right on Home.',
-    tip: 'You can replay this guide anytime from the ? button on Home or in Settings.',
+    title: 'Locked Tight & Self-Updating',
+    subtitle: 'Private backups and effortless updates.',
+    body: 'Turn on Fingerprint Lock or Block Screenshots in Settings, save a password-protected backup before changing phones, and update with 1 tap whenever a new version banner appears on Home.',
+    tip: 'You can open this guide anytime using the ? button at the top of Home.',
     Icon: ShieldCheck,
-    accent: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+    accent: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/12 border-emerald-500/25',
   },
 ] as const;
 
@@ -73,23 +73,20 @@ const GuideModalBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="How to use The Watcher"
     >
-      <div
-        className="fintech-card w-full max-w-md p-5 sm:p-6 shadow-2xl"
-        {...swipe}
-      >
+      <div className="glass-card w-full max-w-md p-5 sm:p-6 shadow-2xl animate-sheet" {...swipe}>
         <div className="flex items-center justify-between mb-4">
-          <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
-            Guide · Step {step + 1} of {SLIDES.length}
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Quick Guide · {step + 1} of {SLIDES.length}
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white"
           >
             Skip <X size={13} />
           </button>
@@ -97,22 +94,22 @@ const GuideModalBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
         <div className="mb-5">
           <div
-            className={`w-11 h-11 rounded-2xl border flex items-center justify-center mb-4 ${slide.accent}`}
+            className={`w-12 h-12 rounded-2xl border flex items-center justify-center mb-4 ${slide.accent}`}
           >
-            <SlideIcon size={20} />
+            <SlideIcon size={22} />
           </div>
-          <h2 className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+          <h2 className="text-lg font-bold tracking-tight text-slate-950 dark:text-white">
             {slide.title}
           </h2>
-          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mt-1">
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-1">
             {slide.subtitle}
           </p>
-          <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed mt-3">
+          <p className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed mt-3">
             {slide.body}
           </p>
-          <div className="fintech-subcard p-3 mt-3.5">
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-              <span className="font-semibold text-zinc-900 dark:text-zinc-100">Tip: </span>
+          <div className="glass-subcard p-3 mt-3.5">
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              <span className="font-semibold text-slate-900 dark:text-white">Tip: </span>
               {slide.tip}
             </p>
           </div>
@@ -127,8 +124,8 @@ const GuideModalBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               aria-label={`Go to step ${idx + 1}`}
               className={`h-1.5 rounded-full transition-all ${
                 idx === step
-                  ? 'w-6 bg-zinc-900 dark:bg-zinc-100'
-                  : 'w-1.5 bg-zinc-300 dark:bg-zinc-700'
+                  ? 'w-6 bg-emerald-500'
+                  : 'w-1.5 bg-slate-300 dark:bg-white/20'
               }`}
             />
           ))}
@@ -139,7 +136,7 @@ const GuideModalBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             type="button"
             disabled={step === 0}
             onClick={() => setStep((s) => Math.max(0, s - 1))}
-            className="px-3.5 py-2.5 rounded-xl border border-[#E4E4E0] dark:border-[#232329] text-xs font-semibold text-zinc-700 dark:text-zinc-300 flex items-center gap-1 disabled:opacity-35"
+            className="px-3.5 py-2.5 rounded-2xl glass-subcard text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1 disabled:opacity-35"
           >
             <ChevronLeft size={14} /> Back
           </button>
@@ -149,10 +146,10 @@ const GuideModalBody: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               if (isLast) onClose();
               else setStep((s) => Math.min(SLIDES.length - 1, s + 1));
             }}
-            className="flex-1 py-2.5 px-4 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold flex items-center justify-center gap-1 active:scale-[0.98] transition-transform"
+            className="flex-1 py-2.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1 active:scale-[0.98] transition-all"
           >
             {isLast ? (
-              'Done'
+              'Got It!'
             ) : (
               <>
                 Next <ChevronRight size={14} />

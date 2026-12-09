@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   eachDayOfInterval,
   eachMonthOfInterval,
+  endOfMonth,
   format,
   isSameDay,
   isSameMonth,
@@ -10,7 +11,7 @@ import {
   subMonths,
 } from 'date-fns';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
-import { Check, Receipt, Repeat, TrendingDown, TrendingUp } from 'lucide-react';
+import { Check, ChevronRight, Receipt, Repeat, SlidersHorizontal, TrendingDown, TrendingUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLedger } from '../../context/useLedger';
 import {
@@ -20,9 +21,11 @@ import {
   isRealExpense,
   isRealIncome,
 } from '../../utils/analytics';
-import { formatMoney, providerLabel } from '../../utils/formatters';
+import { getCategoryMeta } from '../../utils/categoryMeta';
+import { formatDisplayName, formatMoney, providerLabel } from '../../utils/formatters';
+import { BudgetSetupModal } from '../ui/BudgetSetupModal';
 
-type Period = '7D' | '30D' | '12M';
+type Period = 'THIS_MONTH' | 'LAST_MONTH' | '30D' | '12M';
 
 interface ChartBin {
   label: string;
@@ -30,18 +33,26 @@ interface ChartBin {
   in: number;
 }
 
-export const AnalyticsView: React.FC = () => {
+interface AnalyticsViewProps {
+  onSelectCategory?: (category: string) => void;
+}
+
+export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ onSelectCategory }) => {
   const { transactions, budgets, preferences, saveBudgets } = useLedger();
-  const [period, setPeriod] = useState<Period>('30D');
+  const [period, setPeriod] = useState<Period>('THIS_MONTH');
+  const [budgetModalOpen, setBudgetModalOpen] = useState(false);
   const hidden = preferences.privacyMode;
 
   const { bins, periodOut, periodIn, categoryBreakdown } = useMemo(() => {
     const now = new Date();
     const chartBins: ChartBin[] = [];
 
-    if (period === '7D' || period === '30D') {
-      const start = subDays(now, period === '7D' ? 6 : 29);
-      const days = eachDayOfInterval({ start, end: now });
+    let rangeStart: Date;
+    let rangeEnd: Date = now;
+
+    if (period === 'THIS_MONTH') {
+      rangeStart = startOfMonth(now);
+      const days = eachDayOfInterval({ start: rangeStart, end: now });
       for (const day of days) {
         let outSum = 0;
         let inSum = 0;
@@ -53,14 +64,55 @@ export const AnalyticsView: React.FC = () => {
           else if (t.type === 'REVERSAL') outSum = Math.max(0, outSum - amt);
         }
         chartBins.push({
-          label: period === '7D' ? format(day, 'EEE') : format(day, 'd'),
+          label: format(day, 'd'),
+          out: Math.round(outSum),
+          in: Math.round(inSum),
+        });
+      }
+    } else if (period === 'LAST_MONTH') {
+      const lastMo = subMonths(now, 1);
+      rangeStart = startOfMonth(lastMo);
+      rangeEnd = endOfMonth(lastMo);
+      const days = eachDayOfInterval({ start: rangeStart, end: rangeEnd });
+      for (const day of days) {
+        let outSum = 0;
+        let inSum = 0;
+        for (const t of transactions) {
+          if (!isSameDay(t.timestamp, day)) continue;
+          const amt = Number.isFinite(t.amount) ? t.amount : 0;
+          if (isRealExpense(t)) outSum += amt;
+          else if (isRealIncome(t)) inSum += amt;
+          else if (t.type === 'REVERSAL') outSum = Math.max(0, outSum - amt);
+        }
+        chartBins.push({
+          label: format(day, 'd'),
+          out: Math.round(outSum),
+          in: Math.round(inSum),
+        });
+      }
+    } else if (period === '30D') {
+      rangeStart = subDays(now, 29);
+      rangeStart.setHours(0, 0, 0, 0);
+      const days = eachDayOfInterval({ start: rangeStart, end: now });
+      for (const day of days) {
+        let outSum = 0;
+        let inSum = 0;
+        for (const t of transactions) {
+          if (!isSameDay(t.timestamp, day)) continue;
+          const amt = Number.isFinite(t.amount) ? t.amount : 0;
+          if (isRealExpense(t)) outSum += amt;
+          else if (isRealIncome(t)) inSum += amt;
+          else if (t.type === 'REVERSAL') outSum = Math.max(0, outSum - amt);
+        }
+        chartBins.push({
+          label: format(day, 'd'),
           out: Math.round(outSum),
           in: Math.round(inSum),
         });
       }
     } else {
-      const start = startOfMonth(subMonths(now, 11));
-      const months = eachMonthOfInterval({ start, end: now });
+      rangeStart = startOfMonth(subMonths(now, 11));
+      const months = eachMonthOfInterval({ start: rangeStart, end: now });
       for (const m of months) {
         let outSum = 0;
         let inSum = 0;
@@ -79,19 +131,11 @@ export const AnalyticsView: React.FC = () => {
       }
     }
 
-    const cutoff =
-      period === '7D'
-        ? subDays(now, 6)
-        : period === '30D'
-          ? subDays(now, 29)
-          : startOfMonth(subMonths(now, 11));
-    cutoff.setHours(0, 0, 0, 0);
-
     const catMap: Record<string, number> = {};
     let totalOut = 0;
     let totalIn = 0;
     for (const t of transactions) {
-      if (t.timestamp < cutoff) continue;
+      if (t.timestamp < rangeStart || t.timestamp > rangeEnd) continue;
       const amt = Number.isFinite(t.amount) ? t.amount : 0;
       if (isRealExpense(t)) {
         totalOut += amt;
@@ -122,57 +166,108 @@ export const AnalyticsView: React.FC = () => {
 
   const feeSummary = useMemo(() => calculateFeeSummary(transactions), [transactions]);
   const recurringBills = useMemo(() => detectRecurringBills(transactions), [transactions]);
-  const suggestedBudgets = useMemo(() => calculateDynamicBudgets(transactions).slice(0, 5), [transactions]);
+  const suggestedBudgets = useMemo(
+    () => calculateDynamicBudgets(transactions).slice(0, 5),
+    [transactions],
+  );
+
+  const budgetProgress = useMemo(() => {
+    const entries = Object.entries(budgets).filter(([, limit]) => limit > 0);
+    if (entries.length === 0) return [];
+    const monthStart = startOfMonth(new Date());
+    const spentByCategory: Record<string, number> = {};
+    for (const t of transactions) {
+      if (t.timestamp < monthStart || !isRealExpense(t)) continue;
+      const cat = t.category || 'Uncategorized';
+      spentByCategory[cat] = (spentByCategory[cat] || 0) + (Number.isFinite(t.amount) ? t.amount : 0);
+    }
+    return entries.map(([category, limit]) => {
+      const spent = spentByCategory[category] || 0;
+      const pct = Math.min(100, Math.round((spent / limit) * 100));
+      return { category, spent, limit, pct };
+    });
+  }, [budgets, transactions]);
+
+  const netDiff = periodIn - periodOut;
 
   const applySuggestedBudget = async (category: string, limit: number) => {
     await saveBudgets({ ...budgets, [category]: limit });
-    toast.success(`Set ${category} budget to ${formatMoney(limit, 'KES')}`);
+    toast.success(`Monthly cap set for ${category}`);
   };
 
   return (
-    <div className="max-w-lg mx-auto px-4 pt-safe pb-28 space-y-4">
-      <header className="flex items-center justify-between pt-4 pb-1">
+    <div className="max-w-lg mx-auto px-4 pt-safe pb-28 space-y-4 animate-view">
+      <header className="pt-4 space-y-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Insights
+          <h1 className="text-xl font-bold tracking-tight text-slate-950 dark:text-white">
+            Spending
           </h1>
-          <p className="text-xs text-zinc-500">Spending patterns, fees & recurring bills</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Where your money comes from and goes
+          </p>
         </div>
 
-        <div className="flex p-1 rounded-xl bg-white dark:bg-[#111114] border border-[#E4E4E0] dark:border-[#232329]">
-          {(['7D', '30D', '12M'] as const).map((p) => (
+        <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl glass-card">
+          {(
+            [
+              { id: 'THIS_MONTH', label: 'This Mo' },
+              { id: 'LAST_MONTH', label: 'Last Mo' },
+              { id: '30D', label: '30 Days' },
+              { id: '12M', label: '1 Year' },
+            ] as const
+          ).map(({ id, label }) => (
             <button
-              key={p}
+              key={id}
               type="button"
-              onClick={() => setPeriod(p)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                period === p
-                  ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900'
-                  : 'text-zinc-500'
+              onClick={() => setPeriod(id)}
+              className={`py-1.5 rounded-xl text-xs font-semibold transition-all ${
+                period === id
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              {p}
+              {label}
             </button>
           ))}
         </div>
       </header>
 
       {/* Cashflow Chart Card */}
-      <section className="fintech-card p-4">
-        <div className="grid grid-cols-2 gap-3 mb-4">
+      <section className="glass-card p-4">
+        <div className="grid grid-cols-2 gap-3 mb-3">
           <div>
-            <p className="text-xs text-zinc-500">Out ({period})</p>
-            <p className="text-xl font-bold tabular-nums text-zinc-900 dark:text-zinc-100 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-rose-500" />
+              Money Out
+            </p>
+            <p className="text-xl font-bold tabular-nums text-slate-950 dark:text-white mt-0.5">
               {formatMoney(periodOut, 'KES', hidden)}
             </p>
           </div>
           <div className="text-right">
-            <p className="text-xs text-zinc-500">In ({period})</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center justify-end gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              Money In
+            </p>
             <p className="text-xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">
               {formatMoney(periodIn, 'KES', hidden)}
             </p>
           </div>
         </div>
+
+        {(periodIn > 0 || periodOut > 0) && (
+          <div
+            className={`mb-3 px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 ${
+              netDiff >= 0
+                ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                : 'bg-amber-500/14 text-amber-700 dark:text-amber-300'
+            }`}
+          >
+            {netDiff >= 0
+              ? `Saved ${formatMoney(netDiff, 'KES', hidden)} during this period`
+              : `Spent ${formatMoney(Math.abs(netDiff), 'KES', hidden)} more than received`}
+          </div>
+        )}
 
         <div className="h-44 w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -181,85 +276,165 @@ export const AnalyticsView: React.FC = () => {
                 dataKey="label"
                 axisLine={false}
                 tickLine={false}
-                interval={period === '30D' ? 4 : 0}
-                tick={{ fontSize: 10, fill: '#71717a' }}
+                interval={period === '12M' ? 0 : 4}
+                tick={{ fontSize: 10, fill: '#94a3b8' }}
               />
               <Tooltip
-                cursor={{ fill: 'rgba(113, 113, 122, 0.1)' }}
+                cursor={{ fill: 'rgba(148, 163, 184, 0.12)' }}
                 contentStyle={{
-                  backgroundColor: '#111114',
-                  borderColor: '#232329',
-                  borderRadius: '12px',
+                  backgroundColor: '#131620',
+                  borderColor: 'rgba(255,255,255,0.1)',
+                  borderRadius: '14px',
                   fontSize: '12px',
-                  color: '#F4F4F5',
+                  color: '#F8FAFC',
                 }}
                 formatter={(value: number | string | undefined, name: string | undefined) => [
                   formatMoney(Number(value || 0), 'KES', hidden),
                   name === 'out' ? 'Spent' : 'Received',
                 ]}
               />
-              <Bar dataKey="out" fill="#3f3f46" radius={[4, 4, 0, 0]} maxBarSize={18} />
-              <Bar dataKey="in" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={18} />
+              <Bar dataKey="out" fill="#f43f5e" radius={[5, 5, 0, 0]} maxBarSize={16} />
+              <Bar dataKey="in" fill="#10b981" radius={[5, 5, 0, 0]} maxBarSize={16} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </section>
 
-      {/* Category Breakdown */}
-      <section className="fintech-card p-4">
-        <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mb-3">
-          Categories ({period})
-        </h2>
+      {/* Monthly Budgets Card */}
+      <section className="glass-card p-4">
+        <div className="flex items-center justify-between mb-2">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Monthly Spending Limits
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              Track how close you are to your monthly budget per category
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setBudgetModalOpen(true)}
+            className="px-3 py-1.5 rounded-xl glass-subcard text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 shrink-0 active:scale-95 transition-transform"
+          >
+            <SlidersHorizontal size={13} />
+            Budgets
+          </button>
+        </div>
+
+        {budgetProgress.length > 0 ? (
+          <div className="space-y-3 pt-2.5 mt-2 border-t border-slate-200/70 dark:border-white/[0.08]">
+            {budgetProgress.map((b) => {
+              const barColor =
+                b.pct >= 95
+                  ? 'bg-rose-500'
+                  : b.pct >= 75
+                    ? 'bg-amber-500'
+                    : getCategoryMeta(b.category).barClass;
+              return (
+                <div key={b.category}>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="font-medium text-slate-700 dark:text-slate-200">
+                      {b.category}
+                    </span>
+                    <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                      {formatMoney(b.spent, 'KES', hidden)} / {formatMoney(b.limit, 'KES', hidden)}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-white/[0.06] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                      style={{ width: `${b.pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-xs text-slate-500 mt-1">
+            No caps set yet. Tap <strong>Budgets</strong> above to set a monthly cap or apply one of the ideas below.
+          </p>
+        )}
+      </section>
+
+      {/* Tappable Category Breakdown */}
+      <section className="glass-card p-4">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Where Your Money Went
+            </h2>
+            <p className="text-[11px] text-slate-500">Tap any category to see its transactions</p>
+          </div>
+        </div>
+
         {categoryBreakdown.length === 0 ? (
-          <p className="text-xs text-zinc-500">No spending in this window.</p>
+          <p className="text-xs text-slate-500 py-2">No spending recorded in this period.</p>
         ) : (
           <div className="space-y-3">
-            {categoryBreakdown.slice(0, 7).map((item) => (
-              <div key={item.category}>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="font-medium text-zinc-800 dark:text-zinc-200">
-                    {item.category}
-                  </span>
-                  <span className="tabular-nums text-zinc-500">
-                    {formatMoney(item.amount, 'KES', hidden)} · {item.share}%
-                  </span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-zinc-900 dark:bg-zinc-200"
-                    style={{ width: `${Math.max(4, item.share)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+            {categoryBreakdown.slice(0, 8).map((item) => {
+              const meta = getCategoryMeta(item.category);
+              const Icon = meta.icon;
+              return (
+                <button
+                  key={item.category}
+                  type="button"
+                  onClick={() => onSelectCategory?.(item.category)}
+                  className="w-full text-left group active:scale-[0.99] transition-transform"
+                >
+                  <div className="flex items-center justify-between text-xs mb-1.5 gap-2">
+                    <span className="font-medium text-slate-800 dark:text-slate-200 flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-6 h-6 rounded-lg inline-flex items-center justify-center shrink-0 ${meta.badgeClass}`}
+                      >
+                        <Icon size={13} />
+                      </span>
+                      <span className="truncate">{item.category}</span>
+                    </span>
+                    <span className="tabular-nums text-slate-600 dark:text-slate-300 flex items-center gap-1 shrink-0 font-medium">
+                      {formatMoney(item.amount, 'KES', hidden)} · {item.share}%
+                      {onSelectCategory && (
+                        <ChevronRight size={13} className="text-slate-400" />
+                      )}
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-white/[0.06] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${meta.barClass}`}
+                      style={{ width: `${Math.max(4, item.share)}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* Hidden Transaction Fees */}
-      <section className="fintech-card p-4">
+      {/* Fees You Paid */}
+      <section className="glass-card p-4">
         <div className="flex items-center gap-2 mb-3">
-          <Receipt size={15} className="text-zinc-500" />
-          <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-            Transaction & Access Fees
+          <Receipt size={15} className="text-slate-500" />
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            Fees You Paid
           </h2>
         </div>
         <div className="grid grid-cols-3 gap-2">
-          <div className="fintech-subcard p-2.5">
-            <p className="text-[11px] text-zinc-500">This Month</p>
-            <p className="text-sm font-semibold tabular-nums text-zinc-900 dark:text-zinc-100 mt-0.5">
+          <div className="glass-subcard p-2.5">
+            <p className="text-[11px] text-slate-500">This Month</p>
+            <p className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white mt-0.5">
               {formatMoney(feeSummary.currentMonthFees, 'KES', hidden)}
             </p>
           </div>
-          <div className="fintech-subcard p-2.5">
-            <p className="text-[11px] text-zinc-500">Last Month</p>
-            <p className="text-sm font-semibold tabular-nums text-zinc-900 dark:text-zinc-100 mt-0.5">
+          <div className="glass-subcard p-2.5">
+            <p className="text-[11px] text-slate-500">Last Month</p>
+            <p className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white mt-0.5">
               {formatMoney(feeSummary.previousMonthFees, 'KES', hidden)}
             </p>
           </div>
-          <div className="fintech-subcard p-2.5">
-            <p className="text-[11px] text-zinc-500">All-Time</p>
-            <p className="text-sm font-semibold tabular-nums text-zinc-900 dark:text-zinc-100 mt-0.5">
+          <div className="glass-subcard p-2.5">
+            <p className="text-[11px] text-slate-500">All-Time</p>
+            <p className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white mt-0.5">
               {formatMoney(feeSummary.allTimeFees, 'KES', hidden)}
             </p>
           </div>
@@ -269,7 +444,7 @@ export const AnalyticsView: React.FC = () => {
             {feeSummary.byProvider.map((p) => (
               <span
                 key={p.provider}
-                className="text-[11px] px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 tabular-nums"
+                className="text-[11px] px-2.5 py-1 rounded-xl glass-subcard text-slate-600 dark:text-slate-300 tabular-nums"
               >
                 {providerLabel(p.provider as never)}: {formatMoney(p.total, 'KES', hidden)}
               </span>
@@ -278,31 +453,31 @@ export const AnalyticsView: React.FC = () => {
         )}
       </section>
 
-      {/* Recurring Bills */}
-      <section className="fintech-card p-4">
+      {/* Regular Bills */}
+      <section className="glass-card p-4">
         <div className="flex items-center gap-2 mb-3">
-          <Repeat size={15} className="text-zinc-500" />
-          <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-            Detected Recurring Bills
+          <Repeat size={15} className="text-slate-500" />
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            Regular Bills
           </h2>
         </div>
         {recurringBills.length === 0 ? (
-          <p className="text-xs text-zinc-500">
-            Recurring subscriptions and utility bills will appear here once periodic payments are detected.
+          <p className="text-xs text-slate-500">
+            Repeat payments like internet, power, or subscriptions will show here automatically.
           </p>
         ) : (
-          <div className="divide-y divide-[#E4E4E0] dark:divide-[#232329]">
+          <div className="divide-y divide-slate-200/60 dark:divide-white/[0.06]">
             {recurringBills.map((bill) => (
               <div key={bill.name} className="py-2.5 flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
-                    {bill.name}
+                  <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                    {formatDisplayName(bill.name)}
                   </p>
-                  <p className="text-xs text-zinc-500">
-                    Every ~{bill.cadenceDays}d · {bill.count} payments · {bill.category}
+                  <p className="text-xs text-slate-500">
+                    Every ~{bill.cadenceDays} days · {bill.count} payments · {bill.category}
                   </p>
                 </div>
-                <p className="text-sm font-semibold tabular-nums text-zinc-900 dark:text-zinc-100 shrink-0">
+                <p className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white shrink-0">
                   ~{formatMoney(bill.avgAmount, 'KES', hidden)}
                 </p>
               </div>
@@ -311,14 +486,14 @@ export const AnalyticsView: React.FC = () => {
         )}
       </section>
 
-      {/* Dynamic Budget Suggestions */}
+      {/* Smart Budget Ideas */}
       {suggestedBudgets.length > 0 && (
-        <section className="fintech-card p-4">
-          <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mb-1">
-            Suggested Monthly Caps
+        <section className="glass-card p-4">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white mb-1">
+            Suggested Monthly Limits
           </h2>
-          <p className="text-xs text-zinc-500 mb-3">
-            Based on your active monthly averages (+10% buffer).
+          <p className="text-xs text-slate-500 mb-3">
+            Based on what you usually spend each month, plus a 10% cushion.
           </p>
           <div className="space-y-2.5">
             {suggestedBudgets.map((s) => {
@@ -327,16 +502,16 @@ export const AnalyticsView: React.FC = () => {
               return (
                 <div
                   key={s.category}
-                  className="fintech-subcard px-3.5 py-2.5 flex items-center justify-between gap-3"
+                  className="glass-subcard px-3.5 py-2.5 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
                       {s.category}
                       {s.trend === 'up' && <TrendingUp size={12} className="text-rose-500" />}
                       {s.trend === 'down' && <TrendingDown size={12} className="text-emerald-500" />}
                     </p>
-                    <p className="text-[11px] text-zinc-500 tabular-nums">
-                      Avg {formatMoney(s.avgSpend, 'KES', hidden)} → Suggested{' '}
+                    <p className="text-[11px] text-slate-500 tabular-nums">
+                      Usually {formatMoney(s.avgSpend, 'KES', hidden)} → Cap at{' '}
                       {formatMoney(s.suggestedLimit, 'KES', hidden)}
                     </p>
                   </div>
@@ -344,14 +519,14 @@ export const AnalyticsView: React.FC = () => {
                     type="button"
                     disabled={alreadyApplied}
                     onClick={() => void applySuggestedBudget(s.category, s.suggestedLimit)}
-                    className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 disabled:opacity-40 flex items-center gap-1 shrink-0"
+                    className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 text-white disabled:opacity-40 flex items-center gap-1 shrink-0"
                   >
                     {alreadyApplied ? (
                       <>
                         <Check size={12} /> Set
                       </>
                     ) : (
-                      'Apply'
+                      'Set Limit'
                     )}
                   </button>
                 </div>
@@ -360,6 +535,14 @@ export const AnalyticsView: React.FC = () => {
           </div>
         </section>
       )}
+
+      <BudgetSetupModal
+        key={budgetModalOpen ? 'open' : 'closed'}
+        open={budgetModalOpen}
+        initialBudgets={budgets}
+        onSave={saveBudgets}
+        onClose={() => setBudgetModalOpen(false)}
+      />
     </div>
   );
 };

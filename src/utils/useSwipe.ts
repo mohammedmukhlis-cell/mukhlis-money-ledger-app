@@ -1,42 +1,54 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { TouchEvent } from 'react';
 
-// Zero-dependency swipe hook to avoid React 19 crash issues
-export const useSwipe = (input: { onSwipeLeft?: () => void, onSwipeRight?: () => void }) => {
-    const [touchStart, setTouchStart] = useState<number | null>(null);
-    const [touchEnd, setTouchEnd] = useState<number | null>(null);
+// Zero-dependency swipe hook that skips elements marked data-no-swipe
+export const useSwipe = (input: { onSwipeLeft?: () => void; onSwipeRight?: () => void }) => {
+  const [touchStart, setTouchStart] = useState<{ x: number; y: number } | null>(null);
+  const [touchEnd, setTouchEnd] = useState<{ x: number; y: number } | null>(null);
+  const ignoredRef = useRef(false);
 
-    // Minimum distance required for a swipe to register (px)
-    const minSwipeDistance = 50;
+  const minSwipeDistance = 55;
 
-    const onTouchStart = (e: TouchEvent) => {
-        setTouchEnd(null); // Reset touch end
-        setTouchStart(e.targetTouches[0].clientX);
-    };
+  const onTouchStart = (e: TouchEvent) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-no-swipe]')) {
+      ignoredRef.current = true;
+      return;
+    }
+    ignoredRef.current = false;
+    setTouchEnd(null);
+    setTouchStart({
+      x: e.targetTouches[0].clientX,
+      y: e.targetTouches[0].clientY,
+    });
+  };
 
-    const onTouchMove = (e: TouchEvent) => {
-        setTouchEnd(e.targetTouches[0].clientX);
-    };
+  const onTouchMove = (e: TouchEvent) => {
+    if (ignoredRef.current) return;
+    setTouchEnd({
+      x: e.targetTouches[0].clientX,
+      y: e.targetTouches[0].clientY,
+    });
+  };
 
-    const onTouchEnd = () => {
-        if (!touchStart || !touchEnd) return;
+  const onTouchEnd = () => {
+    if (ignoredRef.current || !touchStart || !touchEnd) return;
 
-        const distance = touchStart - touchEnd;
-        const isLeftSwipe = distance > minSwipeDistance;
-        const isRightSwipe = distance < -minSwipeDistance;
+    const dx = touchStart.x - touchEnd.x;
+    const dy = touchStart.y - touchEnd.y;
+    // Ignore diagonal/vertical scrolls
+    if (Math.abs(dx) < Math.abs(dy) * 1.25) return;
 
-        if (isLeftSwipe && input.onSwipeLeft) {
-            input.onSwipeLeft();
-        }
+    if (dx > minSwipeDistance && input.onSwipeLeft) {
+      input.onSwipeLeft();
+    } else if (dx < -minSwipeDistance && input.onSwipeRight) {
+      input.onSwipeRight();
+    }
+  };
 
-        if (isRightSwipe && input.onSwipeRight) {
-            input.onSwipeRight();
-        }
-    };
-
-    return {
-        onTouchStart,
-        onTouchMove,
-        onTouchEnd
-    };
+  return {
+    onTouchStart,
+    onTouchMove,
+    onTouchEnd,
+  };
 };

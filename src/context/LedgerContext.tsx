@@ -34,6 +34,7 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isLocked, setIsLocked] = useState(false);
   const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<number | null>(null);
 
   const rulesRef = useRef<CategoryRule[]>([]);
   const transactionsRef = useRef<TransactionData[]>([]);
@@ -341,17 +342,13 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setIsLocked(true);
   }, []);
 
-  // Automatic silent release check (at most once every 12 hours on Android)
+  // Silent check on cold launch (matching BitChord's approach)
   useEffect(() => {
     if (loading || !isNativeAndroid()) return;
-    const CHECK_INTERVAL_MS = 43_200_000;
-    const lastCheck = Number(localStorage.getItem('watcher_last_update_check') || '0');
-    if (Date.now() - lastCheck < CHECK_INTERVAL_MS) return;
-
     let cancelled = false;
+
     const check = async () => {
       try {
-        localStorage.setItem('watcher_last_update_check', String(Date.now()));
         const info = await AppUpdater.checkForUpdate({ repo: prefsRef.current.githubRepo });
         if (cancelled) return;
         const dismissed = localStorage.getItem('watcher_dismissed_update');
@@ -369,6 +366,15 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [loading]);
 
+  const checkForUpdatesManually = useCallback(async (): Promise<UpdateInfo | null> => {
+    const info = await AppUpdater.checkForUpdate({ repo: prefsRef.current.githubRepo });
+    if (info.updateAvailable) {
+      localStorage.removeItem('watcher_dismissed_update');
+      setAvailableUpdate(info);
+    }
+    return info;
+  }, []);
+
   const dismissUpdate = useCallback(() => {
     if (availableUpdate?.latestVersion) {
       localStorage.setItem('watcher_dismissed_update', availableUpdate.latestVersion);
@@ -379,19 +385,26 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const installAvailableUpdate = useCallback(async () => {
     if (!availableUpdate?.downloadUrl || installingUpdate) return;
     setInstallingUpdate(true);
+    setUpdateProgress(0);
+    let listener: { remove: () => Promise<void> } | null = null;
     try {
+      listener = await AppUpdater.addListener('updateProgress', (data) => {
+        if (data.percent >= 0) setUpdateProgress(data.percent);
+      });
       const res = await AppUpdater.downloadAndInstall({
         url: availableUpdate.downloadUrl,
         expectedSha256: availableUpdate.expectedSha256,
         filename: availableUpdate.assetName || `The_Watcher-v${availableUpdate.latestVersion}.apk`,
       });
       if (res.status === 'permission_required') {
-        toast.info('Allow "Install unknown apps" in Android Settings, then tap Update again');
+        toast.info('Allow "Install unknown apps" in Android Settings, then tap Update Now again');
       }
     } catch (e: unknown) {
       toast.error(e instanceof Error ? e.message : 'Update install failed');
     } finally {
+      await listener?.remove();
       setInstallingUpdate(false);
+      setUpdateProgress(null);
     }
   }, [availableUpdate, installingUpdate]);
 
@@ -422,8 +435,10 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         isLocked,
         availableUpdate,
         installingUpdate,
+        updateProgress,
         dismissUpdate,
         installAvailableUpdate,
+        checkForUpdatesManually,
         requestPermissions,
         syncNow,
         addTransaction,

@@ -5,6 +5,7 @@ import { GuideModal } from './components/ui/GuideModal';
 import { LockScreen } from './components/ui/LockScreen';
 import { ManualEntryModal } from './components/ui/ManualEntryModal';
 import { OnboardingModal } from './components/ui/OnboardingModal';
+import { UpdateModal } from './components/ui/UpdateModal';
 import { AnalyticsView } from './components/views/AnalyticsView';
 import { HistoryView } from './components/views/HistoryView';
 import { HomeView } from './components/views/HomeView';
@@ -20,6 +21,8 @@ function AppContent() {
   const [tab, setTab] = useState<NavTab>('home');
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [guideSeen, setGuideSeen] = useState(
     () => localStorage.getItem('watcher_guide_seen') === 'true',
   );
@@ -32,9 +35,13 @@ function AppContent() {
     loading,
     permissionStatus,
     isLocked,
+    availableUpdate,
+    installingUpdate,
+    updateProgress,
     requestPermissions,
     addTransaction,
     unlockWithBiometrics,
+    installAvailableUpdate,
   } = useLedger();
 
   const needsOnboarding =
@@ -50,6 +57,11 @@ function AppContent() {
     setGuideOpen(false);
   };
 
+  const handleSelectCategory = (category: string) => {
+    setSelectedCategory(category);
+    setTab('history');
+  };
+
   const swipeHandlers = useSwipe({
     onSwipeLeft: () => {
       const idx = TAB_ORDER.indexOf(tab);
@@ -63,8 +75,8 @@ function AppContent() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F7F5] dark:bg-[#09090B]">
-        <div className="w-6 h-6 rounded-full border-2 border-zinc-300 dark:border-zinc-700 border-t-zinc-900 dark:border-t-zinc-100 animate-spin" />
+      <div className="min-h-screen flex items-center justify-center bg-[#F4F6FA] dark:bg-[#0B0D12]">
+        <div className="w-7 h-7 rounded-full border-2 border-slate-300 dark:border-white/15 border-t-emerald-500 animate-spin" />
       </div>
     );
   }
@@ -84,7 +96,7 @@ function AppContent() {
           }}
           onOpenGuide={() => setGuideOpen(true)}
         />
-        <GuideModal open={showGuide} onClose={handleCloseGuide} />
+        <GuideModal open={guideOpen} onClose={handleCloseGuide} />
       </>
     );
   }
@@ -92,19 +104,36 @@ function AppContent() {
   const renderTab = () => {
     switch (tab) {
       case 'home':
-        return <HomeView onOpenLedger={() => setTab('history')} onOpenGuide={() => setGuideOpen(true)} />;
+        return (
+          <HomeView
+            onOpenSpending={() => setTab('analytics')}
+            onOpenHistory={() => setTab('history')}
+            onOpenGuide={() => setGuideOpen(true)}
+            onOpenUpdateModal={() => setUpdateModalOpen(true)}
+          />
+        );
       case 'analytics':
-        return <AnalyticsView />;
+        return <AnalyticsView onSelectCategory={handleSelectCategory} />;
       case 'history':
-        return <HistoryView />;
+        return (
+          <HistoryView
+            initialCategory={selectedCategory}
+            onClearCategory={() => setSelectedCategory(null)}
+          />
+        );
       case 'settings':
-        return <SettingsView onOpenGuide={() => setGuideOpen(true)} />;
+        return (
+          <SettingsView
+            onOpenGuide={() => setGuideOpen(true)}
+            onOpenUpdateModal={() => setUpdateModalOpen(true)}
+          />
+        );
     }
   };
 
   return (
     <div
-      className="min-h-screen bg-[#F7F7F5] dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100"
+      className="min-h-screen bg-[#F4F6FA] dark:bg-[#0B0D12] text-slate-900 dark:text-slate-100"
       {...swipeHandlers}
     >
       {renderTab()}
@@ -122,6 +151,15 @@ function AppContent() {
       />
 
       <GuideModal open={showGuide} onClose={handleCloseGuide} />
+
+      <UpdateModal
+        open={updateModalOpen}
+        update={availableUpdate}
+        installing={installingUpdate}
+        progress={updateProgress}
+        onInstall={installAvailableUpdate}
+        onClose={() => setUpdateModalOpen(false)}
+      />
     </div>
   );
 }

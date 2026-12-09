@@ -22,8 +22,10 @@ export interface LedgerContextValue {
   isLocked: boolean;
   availableUpdate: UpdateInfo | null;
   installingUpdate: boolean;
+  updateProgress: number | null;
   dismissUpdate: () => void;
   installAvailableUpdate: () => Promise<void>;
+  checkForUpdatesManually: () => Promise<UpdateInfo | null>;
   requestPermissions: () => Promise<void>;
   syncNow: (full?: boolean) => Promise<void>;
   addTransaction: (tx: TransactionData) => Promise<void>;

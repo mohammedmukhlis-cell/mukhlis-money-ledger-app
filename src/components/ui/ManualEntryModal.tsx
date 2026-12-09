@@ -36,9 +36,9 @@ export const ManualEntryModal: React.FC<ManualEntryModalProps> = ({ open, onClos
         type,
         amount: numeric,
         currency: 'KES',
-        otherParty: party.trim() || (direction === 'EXPENSE' ? 'Cash Expense' : 'Cash Income'),
+        otherParty: party.trim() || (direction === 'EXPENSE' ? 'Cash Spent' : 'Cash Received'),
         timestamp: Number.isNaN(ts.getTime()) ? new Date() : ts,
-        rawMessage: notes.trim() || 'Manual ledger entry',
+        rawMessage: notes.trim() || 'Added manually',
         notes: notes.trim() || undefined,
         category: direction === 'INCOME' && category === 'Food & Dining' ? 'Income' : category,
         transactionCost: 0,
@@ -56,56 +56,56 @@ export const ManualEntryModal: React.FC<ManualEntryModalProps> = ({ open, onClos
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/50 p-0 sm:p-4"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
     >
       <form
         onSubmit={handleSubmit}
-        className="bg-white dark:bg-[#111114] border-t sm:border border-[#E4E4E0] dark:border-[#232329] w-full max-w-md rounded-t-2xl sm:rounded-2xl p-5 pb-safe max-h-[90vh] overflow-y-auto"
+        className="glass-card w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 pb-safe max-h-[90vh] overflow-y-auto animate-sheet shadow-2xl"
       >
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-            Log Transaction
+          <h2 className="text-base font-bold text-slate-950 dark:text-white">
+            Add Money Entry
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
             aria-label="Close"
           >
             <X size={18} />
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#F7F7F5] dark:bg-[#18181C] rounded-xl mb-4 border border-[#E4E4E0] dark:border-[#232329]">
+        <div className="grid grid-cols-2 gap-1.5 p-1 glass-subcard mb-4">
           <button
             type="button"
             onClick={() => setDirection('EXPENSE')}
-            className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+            className={`py-2 rounded-xl text-xs font-semibold transition-all ${
               direction === 'EXPENSE'
-                ? 'bg-white dark:bg-[#232329] text-zinc-900 dark:text-zinc-100 shadow-xs'
-                : 'text-zinc-500'
+                ? 'bg-white dark:bg-white/10 text-slate-950 dark:text-white shadow-xs'
+                : 'text-slate-500'
             }`}
           >
-            Expense (-)
+            Money Spent (-)
           </button>
           <button
             type="button"
             onClick={() => setDirection('INCOME')}
-            className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+            className={`py-2 rounded-xl text-xs font-semibold transition-all ${
               direction === 'INCOME'
-                ? 'bg-white dark:bg-[#232329] text-emerald-600 dark:text-emerald-400 shadow-xs'
-                : 'text-zinc-500'
+                ? 'bg-white dark:bg-white/10 text-emerald-600 dark:text-emerald-400 shadow-xs'
+                : 'text-slate-500'
             }`}
           >
-            Income (+)
+            Money Received (+)
           </button>
         </div>
 
         <div className="space-y-3.5">
           <div>
-            <label className="block text-xs font-medium text-zinc-500 mb-1">Amount (KES)</label>
+            <label className="block text-xs font-medium text-slate-500 mb-1">Amount (KES)</label>
             <input
               type="number"
               inputMode="decimal"
@@ -114,31 +114,31 @@ export const ManualEntryModal: React.FC<ManualEntryModalProps> = ({ open, onClos
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0.00"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] dark:bg-[#18181C] border border-[#E4E4E0] dark:border-[#232329] text-xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-500"
+              className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-white/[0.05] border border-slate-200 dark:border-white/10 text-xl font-bold tabular-nums text-slate-950 dark:text-white outline-none focus:border-emerald-500"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-zinc-500 mb-1">
-              {direction === 'EXPENSE' ? 'Paid to / Description' : 'Received from / Source'}
+            <label className="block text-xs font-medium text-slate-500 mb-1">
+              {direction === 'EXPENSE' ? 'Paid to / What was it?' : 'Received from / Source'}
             </label>
             <input
               type="text"
               required
               value={party}
               onChange={(e) => setParty(e.target.value)}
-              placeholder="e.g. Corner Café, Salary"
-              className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F7F5] dark:bg-[#18181C] border border-[#E4E4E0] dark:border-[#232329] text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-zinc-500"
+              placeholder="e.g. Corner Café, Lunch, Salary"
+              className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-white/[0.05] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white outline-none focus:border-emerald-500"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-zinc-500 mb-1">Wallet</label>
+              <label className="block text-xs font-medium text-slate-500 mb-1">Wallet</label>
               <select
                 value={provider}
                 onChange={(e) => setProvider(e.target.value as Provider)}
-                className="w-full px-3 py-2.5 rounded-xl bg-[#F7F7F5] dark:bg-[#18181C] border border-[#E4E4E0] dark:border-[#232329] text-sm text-zinc-900 dark:text-zinc-100 outline-none"
+                className="w-full px-3 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-white/[0.05] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white outline-none"
               >
                 <option value="CASH">Cash</option>
                 <option value="MPESA">M-Pesa</option>
@@ -147,11 +147,11 @@ export const ManualEntryModal: React.FC<ManualEntryModalProps> = ({ open, onClos
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-zinc-500 mb-1">Category</label>
+              <label className="block text-xs font-medium text-slate-500 mb-1">Category</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl bg-[#F7F7F5] dark:bg-[#18181C] border border-[#E4E4E0] dark:border-[#232329] text-sm text-zinc-900 dark:text-zinc-100 outline-none"
+                className="w-full px-3 py-2.5 rounded-2xl bg-slate-100/80 dark:bg-white/[0.05] border border-slate-200 dark:border-white/10 text-sm text-slate-900 dark:text-white outline-none"
               >
                 {LEDGER_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -164,22 +164,22 @@ export const ManualEntryModal: React.FC<ManualEntryModalProps> = ({ open, onClos
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-zinc-500 mb-1">Date & Time</label>
+              <label className="block text-xs font-medium text-slate-500 mb-1">Date & Time</label>
               <input
                 type="datetime-local"
                 value={dateStr}
                 onChange={(e) => setDateStr(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-[#F7F7F5] dark:bg-[#18181C] border border-[#E4E4E0] dark:border-[#232329] text-xs text-zinc-900 dark:text-zinc-100 outline-none"
+                className="w-full px-3 py-2 rounded-2xl bg-slate-100/80 dark:bg-white/[0.05] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-zinc-500 mb-1">Note (optional)</label>
+              <label className="block text-xs font-medium text-slate-500 mb-1">Note (optional)</label>
               <input
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Receipt details"
-                className="w-full px-3 py-2 rounded-xl bg-[#F7F7F5] dark:bg-[#18181C] border border-[#E4E4E0] dark:border-[#232329] text-xs text-zinc-900 dark:text-zinc-100 outline-none"
+                className="w-full px-3 py-2 rounded-2xl bg-slate-100/80 dark:bg-white/[0.05] border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white outline-none"
               />
             </div>
           </div>
@@ -188,9 +188,9 @@ export const ManualEntryModal: React.FC<ManualEntryModalProps> = ({ open, onClos
         <button
           type="submit"
           disabled={saving}
-          className="mt-5 w-full py-3 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-sm font-semibold active:scale-[0.98] transition-transform disabled:opacity-50"
+          className="mt-5 w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold active:scale-[0.98] transition-all disabled:opacity-50"
         >
-          {saving ? 'Saving...' : 'Save Transaction'}
+          {saving ? 'Saving...' : 'Save Entry'}
         </button>
       </form>
     </div>

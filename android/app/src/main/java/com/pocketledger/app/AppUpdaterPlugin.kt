@@ -25,6 +25,14 @@ class AppUpdaterPlugin : Plugin() {
 
     private val executor = Executors.newSingleThreadExecutor()
 
+    override fun load() {
+        executor.execute {
+            runCatching {
+                File(context.cacheDir, "updates").listFiles()?.forEach { it.delete() }
+            }
+        }
+    }
+
     @PluginMethod
     fun getAppVersion(call: PluginCall) {
         try {
@@ -175,8 +183,12 @@ class AppUpdaterPlugin : Plugin() {
                     return@execute
                 }
 
+                val totalBytes = conn.contentLengthLong
                 val digest = MessageDigest.getInstance("SHA-256")
                 val buffer = ByteArray(16 * 1024)
+                var downloadedBytes = 0L
+                var lastEmitTime = 0L
+                var lastPct = -1
                 conn.inputStream.use { input ->
                     FileOutputStream(outFile).use { output ->
                         while (true) {
@@ -184,6 +196,25 @@ class AppUpdaterPlugin : Plugin() {
                             if (read <= 0) break
                             output.write(buffer, 0, read)
                             digest.update(buffer, 0, read)
+                            downloadedBytes += read
+                            val now = System.currentTimeMillis()
+                            val pct = if (totalBytes > 0) {
+                                ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                            } else {
+                                -1
+                            }
+                            if ((pct != lastPct && now - lastEmitTime >= 150) || pct == 100) {
+                                lastPct = pct
+                                lastEmitTime = now
+                                notifyListeners(
+                                    "updateProgress",
+                                    JSObject().apply {
+                                        put("percent", pct)
+                                        put("downloaded", downloadedBytes)
+                                        put("total", totalBytes)
+                                    },
+                                )
+                            }
                         }
                     }
                 }

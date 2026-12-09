@@ -43,6 +43,10 @@ export interface AppUpdaterPlugin {
     expectedSha256?: string;
     filename?: string;
   }): Promise<{ status: 'installing' | 'permission_required'; sha256?: string }>;
+  addListener(
+    eventName: 'updateProgress',
+    listenerFunc: (data: { percent: number; downloaded: number; total: number }) => void,
+  ): Promise<PluginListenerHandle>;
 }
 
 const SmsLedgerNative = registerPlugin<SmsLedgerPlugin>('SmsLedger');
@@ -156,5 +160,11 @@ export const AppUpdater: AppUpdaterPlugin = {
       return { status: 'installing' };
     }
     return AppUpdaterNative.downloadAndInstall(options);
+  },
+  async addListener(eventName, listenerFunc) {
+    if (!isNativeAndroid()) {
+      return { remove: async () => undefined };
+    }
+    return AppUpdaterNative.addListener(eventName, listenerFunc);
   },
 };
