@@ -120,4 +120,12 @@ describe('SmsParser', () => {
       ),
     ).toBe(true);
   });
+
+  it('never returns NaN on comma-only or malformed Airtel/M-Pesa/Bank SMS messages', () => {
+    const airtelMalformed = SmsParser.parse('You have sent, please try again later.', 'AIRTELMONEY');
+    expect(airtelMalformed.success).toBe(false);
+
+    const mpesaMalformed = SmsParser.parse('ABC123DEF Confirmed. Ksh , sent to someone.', 'MPESA');
+    expect(mpesaMalformed.success).toBe(false);
+  });
 });

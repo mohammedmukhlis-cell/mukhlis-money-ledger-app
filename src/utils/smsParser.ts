@@ -66,11 +66,14 @@ export class SmsParser {
       }
       const id = idMatch[1].toUpperCase();
 
-      const amountMatch = message.match(/(?:Ksh|KES)\.?\s*([\d,]+(?:\.\d{1,2})?)/i);
+      const amountMatch = message.match(/(?:Ksh|KES)\.?\s*(\d[\d,]*(?:\.\d{1,2})?)/i);
       if (!amountMatch) {
         return { success: false, error: 'Amount missing' };
       }
       const amount = parseFloat(amountMatch[1].replace(/,/g, ''));
+      if (!Number.isFinite(amount) || amount < 0) {
+        return { success: false, error: 'Invalid amount' };
+      }
 
       const dateMatch = message.match(
         /on\s+(\d{1,2}\/\d{1,2}\/\d{2,4})\s+at\s+(\d{1,2}:\d{2}\s*(?:AM|PM)?)/i,
@@ -78,14 +81,16 @@ export class SmsParser {
       const timestamp = dateMatch ? this.parseDate(dateMatch[1], dateMatch[2]) : fallbackDate || new Date();
 
       const balanceMatch = message.match(
-        /(?:New\s+M-?PESA\s+balance(?:\s+is)?|Bal(?:ance)?(?:\s+is)?)\s*:?\s*(?:Ksh|KES)\.?\s*([\d,]+(?:\.\d{1,2})?)/i,
+        /(?:New\s+M-?PESA\s+balance(?:\s+is)?|Bal(?:ance)?(?:\s+is)?)\s*:?\s*(?:Ksh|KES)\.?\s*(\d[\d,]*(?:\.\d{1,2})?)/i,
       );
       const costMatch = message.match(
-        /(?:Transaction\s+cost|Access\s+Fee\s+charged|cost|Fee)[,:]?\s*(?:Ksh|KES)\.?\s*([\d,]+(?:\.\d{1,2})?)/i,
+        /(?:Transaction\s+cost|Access\s+Fee\s+charged|cost|Fee)[,:]?\s*(?:Ksh|KES)\.?\s*(\d[\d,]*(?:\.\d{1,2})?)/i,
       );
 
-      const balance = balanceMatch ? parseFloat(balanceMatch[1].replace(/,/g, '')) : undefined;
-      const cost = costMatch ? parseFloat(costMatch[1].replace(/,/g, '')) : 0;
+      const rawBalance = balanceMatch ? parseFloat(balanceMatch[1].replace(/,/g, '')) : undefined;
+      const balance = rawBalance !== undefined && Number.isFinite(rawBalance) ? rawBalance : undefined;
+      const rawCost = costMatch ? parseFloat(costMatch[1].replace(/,/g, '')) : 0;
+      const cost = Number.isFinite(rawCost) && rawCost >= 0 ? rawCost : 0;
 
       const lower = message.toLowerCase();
       let type: TransactionType = 'UNKNOWN';
@@ -233,10 +238,10 @@ export class SmsParser {
 
       let amount = 0;
       const verbMatch = message.match(
-        /(?:sent|received|paid|withdraw|airtime)\s*(?:of)?\s*(?:KES|Ksh|Tsh|Ugx)?\.?\s*([\d,]+(?:\.\d{1,2})?)/i,
+        /(?:sent|received|paid|withdraw|airtime)\s*(?:of)?\s*(?:KES|Ksh|Tsh|Ugx)?\.?\s*(\d[\d,]*(?:\.\d{1,2})?)/i,
       );
       const amountFirstMatch = message.match(
-        /(?:KES|Ksh|Tsh|Ugx)\.?\s*([\d,]+(?:\.\d{1,2})?)\s*(?:sent|received|paid|withdraw|airtime)/i,
+        /(?:KES|Ksh|Tsh|Ugx)\.?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(?:sent|received|paid|withdraw|airtime)/i,
       );
       if (verbMatch) {
         amount = parseFloat(verbMatch[1].replace(/,/g, ''));
@@ -244,15 +249,21 @@ export class SmsParser {
         amount = parseFloat(amountFirstMatch[1].replace(/,/g, ''));
       }
 
+      if (!Number.isFinite(amount) || amount <= 0) {
+        return { success: false, error: 'Invalid or missing Airtel amount' };
+      }
+
       const balanceMatch = message.match(
-        /(?:Bal|Balance|New\s+Bal)(?:ance)?(?:\s*(?:is|:|available))?\s*(?:KES|Ksh|Tsh|Ugx)?\.?\s*([\d,]+(?:\.\d{1,2})?)/i,
+        /(?:Bal|Balance|New\s+Bal)(?:ance)?(?:\s*(?:is|:|available))?\s*(?:KES|Ksh|Tsh|Ugx)?\.?\s*(\d[\d,]*(?:\.\d{1,2})?)/i,
       );
-      const balance = balanceMatch ? parseFloat(balanceMatch[1].replace(/,/g, '')) : undefined;
+      const rawBalance = balanceMatch ? parseFloat(balanceMatch[1].replace(/,/g, '')) : undefined;
+      const balance = rawBalance !== undefined && Number.isFinite(rawBalance) ? rawBalance : undefined;
 
       const costMatch = message.match(
-        /(?:cost|charge|fee)\s*(?:is|:)?\s*(?:KES|Ksh|Tsh|Ugx)?\.?\s*([\d,]+(?:\.\d{1,2})?)/i,
+        /(?:cost|charge|fee)\s*(?:is|:)?\s*(?:KES|Ksh|Tsh|Ugx)?\.?\s*(\d[\d,]*(?:\.\d{1,2})?)/i,
       );
-      const transactionCost = costMatch ? parseFloat(costMatch[1].replace(/,/g, '')) : 0;
+      const rawCost = costMatch ? parseFloat(costMatch[1].replace(/,/g, '')) : 0;
+      const transactionCost = Number.isFinite(rawCost) && rawCost >= 0 ? rawCost : 0;
 
       let type: TransactionType = 'UNKNOWN';
       let otherParty = 'Unknown';
@@ -324,11 +335,14 @@ export class SmsParser {
 
   private static parseBank(message: string, sender: string, fallbackDate?: Date): ParseResult {
     try {
-      const amountMatch = message.match(/(?:KES|Ksh|USD|EUR|GBP)\.?\s*([\d,]+(?:\.\d{1,2})?)/i);
+      const amountMatch = message.match(/(?:KES|Ksh|USD|EUR|GBP)\.?\s*(\d[\d,]*(?:\.\d{1,2})?)/i);
       if (!amountMatch) {
         return { success: false, error: 'Bank amount not found' };
       }
       const amount = parseFloat(amountMatch[1].replace(/,/g, ''));
+      if (!Number.isFinite(amount) || amount < 0) {
+        return { success: false, error: 'Invalid bank amount' };
+      }
       const currencyMatch = message.match(/\b(KES|Ksh|USD|EUR|GBP)\b/i);
       const currency = currencyMatch
         ? currencyMatch[1].toUpperCase() === 'KSH'
@@ -349,9 +363,10 @@ export class SmsParser {
           : 'BUY_GOODS';
 
       const balMatch = message.match(
-        /(?:Avl\.?\s*Bal|Available\s+Balance|Bal(?:ance)?)(?:\s*is|:)?\s*(?:KES|Ksh|USD|EUR|GBP)?\.?\s*([\d,]+(?:\.\d{1,2})?)/i,
+        /(?:Avl\.?\s*Bal|Available\s+Balance|Bal(?:ance)?)(?:\s*is|:)?\s*(?:KES|Ksh|USD|EUR|GBP)?\.?\s*(\d[\d,]*(?:\.\d{1,2})?)/i,
       );
-      const balance = balMatch ? parseFloat(balMatch[1].replace(/,/g, '')) : undefined;
+      const rawBalance = balMatch ? parseFloat(balMatch[1].replace(/,/g, '')) : undefined;
+      const balance = rawBalance !== undefined && Number.isFinite(rawBalance) ? rawBalance : undefined;
 
       const partyMatch =
         message.match(/(?:to|from|at|for)\s+([A-Za-z0-9\s.&'-]{2,40})(?:\s+on|\.|,|$)/i);

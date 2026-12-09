@@ -5,7 +5,6 @@ import {
   ExternalLink,
   Fingerprint,
   FolderUp,
-  Lock,
   Monitor,
   Moon,
   Plus,
@@ -209,7 +208,7 @@ export const SettingsView: React.FC = () => {
     subtitle: string,
     checked: boolean,
     onToggle: () => void,
-    Icon: typeof Lock,
+    Icon: typeof Shield,
   ) => (
     <label className="px-4 py-3 flex items-center justify-between gap-3 cursor-pointer">
       <div className="flex items-start gap-3 min-w-0">
@@ -258,16 +257,6 @@ export const SettingsView: React.FC = () => {
             preferences.secureScreen,
             () => void updatePreferences({ secureScreen: !preferences.secureScreen }),
             Shield,
-          )}
-          {rowToggle(
-            'Auto-Credit Cash on Withdraw',
-            'Add M-Pesa/Bank agent withdrawals into Cash Wallet automatically',
-            preferences.autoCreditCashOnWithdraw,
-            () =>
-              void updatePreferences({
-                autoCreditCashOnWithdraw: !preferences.autoCreditCashOnWithdraw,
-              }),
-            Lock,
           )}
         </div>
       </section>

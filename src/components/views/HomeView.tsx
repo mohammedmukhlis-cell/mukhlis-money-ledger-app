@@ -103,7 +103,6 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenLedger }) => {
         transactions={transactions}
         sims={sims}
         isHidden={preferences.privacyMode}
-        autoCreditCashOnWithdraw={preferences.autoCreditCashOnWithdraw}
         onTogglePrivacy={() => void updatePreferences({ privacyMode: !preferences.privacyMode })}
       />
 

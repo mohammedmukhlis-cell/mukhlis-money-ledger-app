@@ -9,7 +9,6 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   privacyMode: false,
   biometricLock: false,
   secureScreen: false,
-  autoCreditCashOnWithdraw: true,
   notificationsEnabled: false,
   githubRepo: 'mohammedmukhlis-cell/mukhlis-money-ledger-app',
 };
@@ -33,13 +32,18 @@ interface BackupPayload {
   preferences: AppPreferences;
 }
 
-const normalizeTransaction = (raw: TransactionData): TransactionData => ({
-  ...raw,
-  timestamp: raw.timestamp instanceof Date ? raw.timestamp : new Date(raw.timestamp),
-  amount: Number(raw.amount) || 0,
-  transactionCost: raw.transactionCost !== undefined ? Number(raw.transactionCost) : 0,
-  balance: raw.balance !== undefined ? Number(raw.balance) : undefined,
-});
+const normalizeTransaction = (raw: TransactionData): TransactionData => {
+  const safeAmount = Number(raw.amount);
+  const safeCost = raw.transactionCost !== undefined ? Number(raw.transactionCost) : 0;
+  const safeBalance = raw.balance !== undefined ? Number(raw.balance) : undefined;
+  return {
+    ...raw,
+    timestamp: raw.timestamp instanceof Date ? raw.timestamp : new Date(raw.timestamp),
+    amount: Number.isFinite(safeAmount) && safeAmount >= 0 ? safeAmount : 0,
+    transactionCost: Number.isFinite(safeCost) && safeCost >= 0 ? safeCost : 0,
+    balance: safeBalance !== undefined && Number.isFinite(safeBalance) ? safeBalance : undefined,
+  };
+};
 
 const toBase64 = (bytes: Uint8Array): string => {
   let binary = '';

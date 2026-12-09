@@ -19,6 +19,9 @@ export const isRealExpense = (tx: TransactionData): boolean =>
 export const isRealIncome = (tx: TransactionData): boolean =>
   INCOME_TYPES.has(tx.type) && !tx.isInternalTransfer;
 
+const safeNum = (v: number | undefined): number =>
+  v !== undefined && Number.isFinite(v) ? v : 0;
+
 export interface SpendingVelocity {
   currentBurnRate: number;
   previousBurnRate: number;
@@ -39,17 +42,18 @@ export const calculateSpendingVelocity = (
   let lastMonthTotal = 0;
 
   for (const t of transactions) {
+    const amt = safeNum(t.amount);
     if (isRealExpense(t)) {
       if (t.timestamp >= currentMonthStart) {
-        currentMonthTotal += t.amount;
+        currentMonthTotal += amt;
       } else if (t.timestamp >= lastMonthStart && t.timestamp < currentMonthStart) {
-        lastMonthTotal += t.amount;
+        lastMonthTotal += amt;
       }
     } else if (t.type === 'REVERSAL') {
       if (t.timestamp >= currentMonthStart) {
-        currentMonthTotal = Math.max(0, currentMonthTotal - t.amount);
+        currentMonthTotal = Math.max(0, currentMonthTotal - amt);
       } else if (t.timestamp >= lastMonthStart && t.timestamp < currentMonthStart) {
-        lastMonthTotal = Math.max(0, lastMonthTotal - t.amount);
+        lastMonthTotal = Math.max(0, lastMonthTotal - amt);
       }
     }
   }
@@ -94,7 +98,7 @@ export const calculateDynamicBudgets = (
     const cat = t.category || 'Uncategorized';
     const monthKey = format(t.timestamp, 'yyyy-MM');
     if (!categorySpendByMonth[cat]) categorySpendByMonth[cat] = {};
-    categorySpendByMonth[cat][monthKey] = (categorySpendByMonth[cat][monthKey] || 0) + t.amount;
+    categorySpendByMonth[cat][monthKey] = (categorySpendByMonth[cat][monthKey] || 0) + safeNum(t.amount);
   }
 
   return Object.entries(categorySpendByMonth)
@@ -141,7 +145,7 @@ export const calculateFeeSummary = (
   const providerMap: Record<string, number> = {};
 
   for (const t of transactions) {
-    const fee = t.transactionCost ?? 0;
+    const fee = safeNum(t.transactionCost);
     if (fee <= 0) continue;
     allTimeFees += fee;
     if (t.timestamp >= currentMonthStart) {
@@ -173,7 +177,7 @@ export const detectRecurringBills = (transactions: TransactionData[]): Recurring
   const groups: Record<string, TransactionData[]> = {};
 
   for (const t of transactions) {
-    if (!['PAYBILL', 'BUY_GOODS', 'POCHI', 'AIRTIME', 'SENT'].includes(t.type)) continue;
+    if (!['PAYBILL', 'BUY_GOODS', 'POCHI', 'AIRTIME'].includes(t.type)) continue;
     if (t.isInternalTransfer) continue;
     const key = (t.userLabel || t.otherParty).trim().toLowerCase();
     if (!key || key === 'unknown') continue;
@@ -197,11 +201,13 @@ export const detectRecurringBills = (transactions: TransactionData[]): Recurring
     // Filter out erratic daily/impulse store visits (< 6 days average interval or > 45 days)
     if (avgGap < 6 || avgGap > 45) continue;
 
-    const avgAmount = sorted.reduce((sum, t) => sum + t.amount, 0) / sorted.length;
+    const avgAmount = sorted.reduce((sum, t) => sum + safeNum(t.amount), 0) / sorted.length;
     if (avgAmount <= 0) continue;
 
-    const maxDeviation = Math.max(...sorted.map((t) => Math.abs(t.amount - avgAmount) / avgAmount));
-    if (maxDeviation > 0.35) continue;
+    const maxDeviation = Math.max(
+      ...sorted.map((t) => Math.abs(safeNum(t.amount) - avgAmount) / avgAmount),
+    );
+    if (maxDeviation > 0.25) continue;
 
     const latest = sorted[sorted.length - 1];
     bills.push({
@@ -219,18 +225,19 @@ export const detectRecurringBills = (transactions: TransactionData[]): Recurring
 
 export interface AccountBalances {
   providerBalances: Partial<Record<Provider, number>>;
-  cashBalance: number;
+  cashWithdrawn: number;
   totalLiquidity: number;
   primaryCurrency: string;
 }
 
 export const computeAccountBalances = (
   transactions: TransactionData[],
-  autoCreditCashOnWithdraw: boolean = true,
+  now: Date = new Date(),
 ): AccountBalances => {
   const providerBalances: Partial<Record<Provider, number>> = {};
   const newestBalanceTs: Partial<Record<Provider, number>> = {};
-  let cashBalance = 0;
+  const monthStart = startOfMonth(now);
+  let cashWithdrawn = 0;
 
   for (const t of transactions) {
     if (t.balance !== undefined && Number.isFinite(t.balance)) {
@@ -242,12 +249,8 @@ export const computeAccountBalances = (
       }
     }
 
-    if (t.type === 'MANUAL_INCOME') {
-      cashBalance += t.amount;
-    } else if (t.type === 'MANUAL_EXPENSE') {
-      cashBalance -= t.amount;
-    } else if (autoCreditCashOnWithdraw && t.type === 'WITHDRAW') {
-      cashBalance += t.amount;
+    if (t.type === 'WITHDRAW' && !t.isInternalTransfer && t.timestamp >= monthStart) {
+      cashWithdrawn += safeNum(t.amount);
     }
   }
 
@@ -256,8 +259,8 @@ export const computeAccountBalances = (
 
   return {
     providerBalances,
-    cashBalance,
-    totalLiquidity: digitalTotal + cashBalance,
+    cashWithdrawn,
+    totalLiquidity: digitalTotal,
     primaryCurrency: currencyTx?.currency || 'KES',
   };
 };

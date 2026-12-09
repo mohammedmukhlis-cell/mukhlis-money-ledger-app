@@ -1,24 +1,17 @@
-import { Suspense, lazy, useState } from 'react';
+import { useState } from 'react';
 import { Toaster } from 'sonner';
 import { BottomNav, type NavTab } from './components/layout/BottomNav';
 import { LockScreen } from './components/ui/LockScreen';
 import { ManualEntryModal } from './components/ui/ManualEntryModal';
 import { OnboardingModal } from './components/ui/OnboardingModal';
+import { AnalyticsView } from './components/views/AnalyticsView';
+import { HistoryView } from './components/views/HistoryView';
 import { HomeView } from './components/views/HomeView';
+import { SettingsView } from './components/views/SettingsView';
 import { LedgerProvider } from './context/LedgerContext';
 import { useLedger } from './context/useLedger';
 import { ThemeProvider } from './utils/ThemeContext';
 import { useSwipe } from './utils/useSwipe';
-
-const AnalyticsView = lazy(() =>
-  import('./components/views/AnalyticsView').then((m) => ({ default: m.AnalyticsView })),
-);
-const HistoryView = lazy(() =>
-  import('./components/views/HistoryView').then((m) => ({ default: m.HistoryView })),
-);
-const SettingsView = lazy(() =>
-  import('./components/views/SettingsView').then((m) => ({ default: m.SettingsView })),
-);
 
 const TAB_ORDER: NavTab[] = ['home', 'analytics', 'history', 'settings'];
 
@@ -96,15 +89,7 @@ function AppContent() {
       className="min-h-screen bg-[#F7F7F5] dark:bg-[#09090B] text-zinc-900 dark:text-zinc-100"
       {...swipeHandlers}
     >
-      <Suspense
-        fallback={
-          <div className="min-h-screen flex items-center justify-center">
-            <div className="w-6 h-6 rounded-full border-2 border-zinc-300 dark:border-zinc-700 border-t-zinc-900 dark:border-t-zinc-100 animate-spin" />
-          </div>
-        }
-      >
-        {renderTab()}
-      </Suspense>
+      {renderTab()}
 
       <BottomNav
         activeTab={tab}

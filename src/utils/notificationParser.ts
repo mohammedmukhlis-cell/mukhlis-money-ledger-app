@@ -69,7 +69,7 @@ export const parseNotificationTransaction = (
 
   if (!provider) return null;
 
-  const amountMatch = combined.match(/(USD|\$|EUR|€|GBP|£|KES|Ksh)\.?\s*([\d,]+(?:\.\d{1,2})?)/i);
+  const amountMatch = combined.match(/(USD|\$|EUR|€|GBP|£|KES|Ksh)\.?\s*(\d[\d,]*(?:\.\d{1,2})?)/i);
   if (!amountMatch) return null;
 
   const rawCurrency = amountMatch[1].toUpperCase();

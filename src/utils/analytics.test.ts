@@ -5,6 +5,7 @@ import {
   calculateSpendingVelocity,
   computeAccountBalances,
   detectRecurringBills,
+  isRealExpense,
 } from './analytics';
 import type { TransactionData } from './types';
 
@@ -48,12 +49,14 @@ describe('analytics', () => {
     expect(vel.status).toBe('high');
   });
 
-  it('detects monthly bills while filtering out frequent impulse visits', () => {
+  it('detects monthly merchant bills while filtering out impulse visits and P2P transfers', () => {
     const txns: TransactionData[] = [
       makeTx({ otherParty: 'Zuku Fiber', type: 'PAYBILL', amount: 4000, timestamp: new Date('2026-01-05T10:00:00Z') }),
       makeTx({ otherParty: 'Zuku Fiber', type: 'PAYBILL', amount: 4000, timestamp: new Date('2026-02-05T10:00:00Z') }),
       makeTx({ otherParty: 'Corner Shop', type: 'BUY_GOODS', amount: 200, timestamp: new Date('2026-02-01T10:00:00Z') }),
       makeTx({ otherParty: 'Corner Shop', type: 'BUY_GOODS', amount: 250, timestamp: new Date('2026-02-02T10:00:00Z') }),
+      makeTx({ otherParty: 'John Doe', type: 'SENT', amount: 1500, timestamp: new Date('2026-01-05T10:00:00Z') }),
+      makeTx({ otherParty: 'John Doe', type: 'SENT', amount: 1500, timestamp: new Date('2026-02-05T10:00:00Z') }),
     ];
     const bills = detectRecurringBills(txns);
     expect(bills).toHaveLength(1);
@@ -61,18 +64,30 @@ describe('analytics', () => {
     expect(bills[0].cadenceDays).toBe(31);
   });
 
-  it('credits Cash Wallet on withdrawal when enabled and summarizes fees', () => {
+  it('tracks Cash Withdrawn as spent without adding it to Net Liquidity and summarizes fees', () => {
     const now = new Date('2026-12-09T10:00:00Z');
-    const txns: TransactionData[] = [
-      makeTx({ type: 'WITHDRAW', amount: 2000, balance: 8000, transactionCost: 29, timestamp: now }),
-      makeTx({ provider: 'CASH', type: 'MANUAL_EXPENSE', amount: 450, timestamp: new Date(now.getTime() + 1000) }),
-    ];
-    const balances = computeAccountBalances(txns, true);
-    expect(balances.providerBalances.MPESA).toBe(8000);
-    expect(balances.cashBalance).toBe(1550);
-    expect(balances.totalLiquidity).toBe(9550);
+    const withdrawTx = makeTx({
+      type: 'WITHDRAW',
+      amount: 2000,
+      balance: 8000,
+      transactionCost: 29,
+      timestamp: now,
+    });
+    const oldWithdrawTx = makeTx({
+      type: 'WITHDRAW',
+      amount: 5000,
+      balance: 10000,
+      timestamp: new Date('2026-11-15T10:00:00Z'),
+    });
 
-    const fees = calculateFeeSummary(txns, now);
+    expect(isRealExpense(withdrawTx)).toBe(true);
+
+    const balances = computeAccountBalances([oldWithdrawTx, withdrawTx], now);
+    expect(balances.providerBalances.MPESA).toBe(8000);
+    expect(balances.cashWithdrawn).toBe(2000);
+    expect(balances.totalLiquidity).toBe(8000);
+
+    const fees = calculateFeeSummary([withdrawTx], now);
     expect(fees.currentMonthFees).toBe(29);
     expect(fees.allTimeFees).toBe(29);
   });

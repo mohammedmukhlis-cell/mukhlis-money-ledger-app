@@ -9,7 +9,6 @@ interface BentoGridProps {
   transactions: TransactionData[];
   sims: SimCard[];
   isHidden: boolean;
-  autoCreditCashOnWithdraw: boolean;
   onTogglePrivacy: () => void;
 }
 
@@ -17,11 +16,10 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
   transactions,
   sims,
   isHidden,
-  autoCreditCashOnWithdraw,
   onTogglePrivacy,
 }) => {
   const summary = useMemo(() => {
-    const account = computeAccountBalances(transactions, autoCreditCashOnWithdraw);
+    const account = computeAccountBalances(transactions);
     const monthStart = startOfMonth(new Date());
     let monthIncome = 0;
     let monthExpense = 0;
@@ -29,14 +27,16 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
 
     for (const t of transactions) {
       if (t.timestamp < monthStart) continue;
-      if (isRealIncome(t)) monthIncome += t.amount;
-      else if (isRealExpense(t)) monthExpense += t.amount;
-      else if (t.type === 'REVERSAL') monthExpense = Math.max(0, monthExpense - t.amount);
-      if ((t.transactionCost ?? 0) > 0) monthFees += t.transactionCost!;
+      const amt = Number.isFinite(t.amount) ? t.amount : 0;
+      const fee = Number.isFinite(t.transactionCost) ? (t.transactionCost ?? 0) : 0;
+      if (isRealIncome(t)) monthIncome += amt;
+      else if (isRealExpense(t)) monthExpense += amt;
+      else if (t.type === 'REVERSAL') monthExpense = Math.max(0, monthExpense - amt);
+      if (fee > 0) monthFees += fee;
     }
 
     return { account, monthIncome, monthExpense, monthFees };
-  }, [transactions, autoCreditCashOnWithdraw]);
+  }, [transactions]);
 
   const { account, monthIncome, monthExpense, monthFees } = summary;
   const currency = account.primaryCurrency;
@@ -80,9 +80,11 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
             </div>
           ))}
           <div className="fintech-subcard px-3 py-2 shrink-0 min-w-[116px]">
-            <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">Cash Wallet</p>
+            <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              Cash Withdrawn
+            </p>
             <p className="text-sm font-semibold tabular-nums text-zinc-900 dark:text-zinc-100 mt-0.5">
-              {formatMoney(account.cashBalance, currency, isHidden)}
+              {formatMoney(account.cashWithdrawn, currency, isHidden)}
             </p>
           </div>
           {sims.map((sim) => (

@@ -47,9 +47,10 @@ export const AnalyticsView: React.FC = () => {
         let inSum = 0;
         for (const t of transactions) {
           if (!isSameDay(t.timestamp, day)) continue;
-          if (isRealExpense(t)) outSum += t.amount;
-          else if (isRealIncome(t)) inSum += t.amount;
-          else if (t.type === 'REVERSAL') outSum = Math.max(0, outSum - t.amount);
+          const amt = Number.isFinite(t.amount) ? t.amount : 0;
+          if (isRealExpense(t)) outSum += amt;
+          else if (isRealIncome(t)) inSum += amt;
+          else if (t.type === 'REVERSAL') outSum = Math.max(0, outSum - amt);
         }
         chartBins.push({
           label: period === '7D' ? format(day, 'EEE') : format(day, 'd'),
@@ -65,9 +66,10 @@ export const AnalyticsView: React.FC = () => {
         let inSum = 0;
         for (const t of transactions) {
           if (!isSameMonth(t.timestamp, m)) continue;
-          if (isRealExpense(t)) outSum += t.amount;
-          else if (isRealIncome(t)) inSum += t.amount;
-          else if (t.type === 'REVERSAL') outSum = Math.max(0, outSum - t.amount);
+          const amt = Number.isFinite(t.amount) ? t.amount : 0;
+          if (isRealExpense(t)) outSum += amt;
+          else if (isRealIncome(t)) inSum += amt;
+          else if (t.type === 'REVERSAL') outSum = Math.max(0, outSum - amt);
         }
         chartBins.push({
           label: format(m, 'MMM'),
@@ -90,14 +92,15 @@ export const AnalyticsView: React.FC = () => {
     let totalIn = 0;
     for (const t of transactions) {
       if (t.timestamp < cutoff) continue;
+      const amt = Number.isFinite(t.amount) ? t.amount : 0;
       if (isRealExpense(t)) {
-        totalOut += t.amount;
+        totalOut += amt;
         const c = t.category || 'Uncategorized';
-        catMap[c] = (catMap[c] || 0) + t.amount;
+        catMap[c] = (catMap[c] || 0) + amt;
       } else if (isRealIncome(t)) {
-        totalIn += t.amount;
+        totalIn += amt;
       } else if (t.type === 'REVERSAL') {
-        totalOut = Math.max(0, totalOut - t.amount);
+        totalOut = Math.max(0, totalOut - amt);
       }
     }
 

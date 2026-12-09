@@ -1,6 +1,9 @@
--keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
--keepclassmembers class * {
-    @com.getcapacitor.PluginMethod <methods>;
-}
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+-keep class com.getcapacitor.** { *; }
+-keep class com.capacitor.notifications.** { *; }
 -keep class com.pocketledger.app.** { *; }
--keepattributes SourceFile,LineNumberTable
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keepclassmembers class * extends com.getcapacitor.Plugin {
+    @com.getcapacitor.PluginMethod <methods>;
+    @com.getcapacitor.annotation.PermissionCallback <methods>;
+}

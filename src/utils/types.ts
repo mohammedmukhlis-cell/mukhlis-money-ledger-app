@@ -68,7 +68,6 @@ export interface AppPreferences {
   privacyMode: boolean;
   biometricLock: boolean;
   secureScreen: boolean;
-  autoCreditCashOnWithdraw: boolean;
   notificationsEnabled: boolean;
   githubRepo: string;
 }
