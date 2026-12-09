@@ -3,7 +3,7 @@ import { App as CapApp } from '@capacitor/app';
 import { NotificationsListener } from 'capacitor-notifications-listener';
 import { toast } from 'sonner';
 import { DEFAULT_PREFERENCES, db } from '../utils/db';
-import { BiometricLock, SmsLedger, isNativeAndroid } from '../utils/nativeBridge';
+import { AppUpdater, BiometricLock, SmsLedger, isNativeAndroid } from '../utils/nativeBridge';
 import { categorizeTransaction } from '../utils/categorizer';
 import {
   isDuplicateTransaction,
@@ -18,6 +18,7 @@ import type {
   NativeSmsMessage,
   SimCard,
   TransactionData,
+  UpdateInfo,
 } from '../utils/types';
 import { LedgerContext, type PermissionState } from './useLedger';
 
@@ -31,6 +32,8 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [budgets, setBudgets] = useState<BudgetMap>({});
   const [preferences, setPreferences] = useState<AppPreferences>(DEFAULT_PREFERENCES);
   const [isLocked, setIsLocked] = useState(false);
+  const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
 
   const rulesRef = useRef<CategoryRule[]>([]);
   const transactionsRef = useRef<TransactionData[]>([]);
@@ -338,6 +341,60 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setIsLocked(true);
   }, []);
 
+  // Automatic silent release check (at most once every 12 hours on Android)
+  useEffect(() => {
+    if (loading || !isNativeAndroid()) return;
+    const CHECK_INTERVAL_MS = 43_200_000;
+    const lastCheck = Number(localStorage.getItem('watcher_last_update_check') || '0');
+    if (Date.now() - lastCheck < CHECK_INTERVAL_MS) return;
+
+    let cancelled = false;
+    const check = async () => {
+      try {
+        localStorage.setItem('watcher_last_update_check', String(Date.now()));
+        const info = await AppUpdater.checkForUpdate({ repo: prefsRef.current.githubRepo });
+        if (cancelled) return;
+        const dismissed = localStorage.getItem('watcher_dismissed_update');
+        if (info.updateAvailable && dismissed !== info.latestVersion) {
+          setAvailableUpdate(info);
+        }
+      } catch {
+        // Silent when offline or rate-limited
+      }
+    };
+
+    void check();
+    return () => {
+      cancelled = true;
+    };
+  }, [loading]);
+
+  const dismissUpdate = useCallback(() => {
+    if (availableUpdate?.latestVersion) {
+      localStorage.setItem('watcher_dismissed_update', availableUpdate.latestVersion);
+    }
+    setAvailableUpdate(null);
+  }, [availableUpdate]);
+
+  const installAvailableUpdate = useCallback(async () => {
+    if (!availableUpdate?.downloadUrl || installingUpdate) return;
+    setInstallingUpdate(true);
+    try {
+      const res = await AppUpdater.downloadAndInstall({
+        url: availableUpdate.downloadUrl,
+        expectedSha256: availableUpdate.expectedSha256,
+        filename: availableUpdate.assetName || `The_Watcher-v${availableUpdate.latestVersion}.apk`,
+      });
+      if (res.status === 'permission_required') {
+        toast.info('Allow "Install unknown apps" in Android Settings, then tap Update again');
+      }
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Update install failed');
+    } finally {
+      setInstallingUpdate(false);
+    }
+  }, [availableUpdate, installingUpdate]);
+
   const clearAllData = useCallback(async () => {
     await db.clearAll();
     localStorage.removeItem('categoryRules');
@@ -363,6 +420,10 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         budgets,
         preferences,
         isLocked,
+        availableUpdate,
+        installingUpdate,
+        dismissUpdate,
+        installAvailableUpdate,
         requestPermissions,
         syncNow,
         addTransaction,

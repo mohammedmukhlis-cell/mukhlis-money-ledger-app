@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Toaster } from 'sonner';
 import { BottomNav, type NavTab } from './components/layout/BottomNav';
+import { GuideModal } from './components/ui/GuideModal';
 import { LockScreen } from './components/ui/LockScreen';
 import { ManualEntryModal } from './components/ui/ManualEntryModal';
 import { OnboardingModal } from './components/ui/OnboardingModal';
@@ -18,6 +19,10 @@ const TAB_ORDER: NavTab[] = ['home', 'analytics', 'history', 'settings'];
 function AppContent() {
   const [tab, setTab] = useState<NavTab>('home');
   const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideSeen, setGuideSeen] = useState(
+    () => localStorage.getItem('watcher_guide_seen') === 'true',
+  );
   const [onboardingDismissed, setOnboardingDismissed] = useState(
     () => localStorage.getItem('onboarding_dismissed') === 'true',
   );
@@ -31,6 +36,19 @@ function AppContent() {
     addTransaction,
     unlockWithBiometrics,
   } = useLedger();
+
+  const needsOnboarding =
+    !onboardingDismissed &&
+    transactions.length === 0 &&
+    (permissionStatus === 'unknown' || permissionStatus === 'denied');
+
+  const showGuide = guideOpen || (!loading && !isLocked && !needsOnboarding && !guideSeen);
+
+  const handleCloseGuide = () => {
+    localStorage.setItem('watcher_guide_seen', 'true');
+    setGuideSeen(true);
+    setGuideOpen(false);
+  };
 
   const swipeHandlers = useSwipe({
     onSwipeLeft: () => {
@@ -55,32 +73,32 @@ function AppContent() {
     return <LockScreen onUnlock={() => void unlockWithBiometrics()} />;
   }
 
-  if (
-    !onboardingDismissed &&
-    transactions.length === 0 &&
-    (permissionStatus === 'unknown' || permissionStatus === 'denied')
-  ) {
+  if (needsOnboarding) {
     return (
-      <OnboardingModal
-        onGrantPermissions={() => void requestPermissions()}
-        onContinueOfflineManual={() => {
-          localStorage.setItem('onboarding_dismissed', 'true');
-          setOnboardingDismissed(true);
-        }}
-      />
+      <>
+        <OnboardingModal
+          onGrantPermissions={() => void requestPermissions()}
+          onContinueOfflineManual={() => {
+            localStorage.setItem('onboarding_dismissed', 'true');
+            setOnboardingDismissed(true);
+          }}
+          onOpenGuide={() => setGuideOpen(true)}
+        />
+        <GuideModal open={showGuide} onClose={handleCloseGuide} />
+      </>
     );
   }
 
   const renderTab = () => {
     switch (tab) {
       case 'home':
-        return <HomeView onOpenLedger={() => setTab('history')} />;
+        return <HomeView onOpenLedger={() => setTab('history')} onOpenGuide={() => setGuideOpen(true)} />;
       case 'analytics':
         return <AnalyticsView />;
       case 'history':
         return <HistoryView />;
       case 'settings':
-        return <SettingsView />;
+        return <SettingsView onOpenGuide={() => setGuideOpen(true)} />;
     }
   };
 
@@ -102,6 +120,8 @@ function AppContent() {
         onClose={() => setManualModalOpen(false)}
         onSave={addTransaction}
       />
+
+      <GuideModal open={showGuide} onClose={handleCloseGuide} />
     </div>
   );
 }

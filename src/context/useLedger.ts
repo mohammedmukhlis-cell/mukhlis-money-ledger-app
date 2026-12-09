@@ -5,6 +5,7 @@ import type {
   CategoryRule,
   SimCard,
   TransactionData,
+  UpdateInfo,
 } from '../utils/types';
 
 export type PermissionState = 'granted' | 'denied' | 'unknown';
@@ -19,6 +20,10 @@ export interface LedgerContextValue {
   budgets: BudgetMap;
   preferences: AppPreferences;
   isLocked: boolean;
+  availableUpdate: UpdateInfo | null;
+  installingUpdate: boolean;
+  dismissUpdate: () => void;
+  installAvailableUpdate: () => Promise<void>;
   requestPermissions: () => Promise<void>;
   syncNow: (full?: boolean) => Promise<void>;
   addTransaction: (tx: TransactionData) => Promise<void>;

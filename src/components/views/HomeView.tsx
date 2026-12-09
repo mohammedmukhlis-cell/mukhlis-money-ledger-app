@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { startOfMonth } from 'date-fns';
-import { ArrowRight, Lock, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, HelpCircle, Lock, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
 import { useLedger } from '../../context/useLedger';
 import { calculateSpendingVelocity, isRealExpense } from '../../utils/analytics';
 import { formatMoney } from '../../utils/formatters';
@@ -12,15 +12,20 @@ import { TransactionRow } from '../ui/TransactionRow';
 
 interface HomeViewProps {
   onOpenLedger: () => void;
+  onOpenGuide: () => void;
 }
 
-export const HomeView: React.FC<HomeViewProps> = ({ onOpenLedger }) => {
+export const HomeView: React.FC<HomeViewProps> = ({ onOpenLedger, onOpenGuide }) => {
   const {
     transactions,
     syncing,
     sims,
     budgets,
     preferences,
+    availableUpdate,
+    installingUpdate,
+    dismissUpdate,
+    installAvailableUpdate,
     syncNow,
     updateTransaction,
     deleteTransaction,
@@ -76,6 +81,14 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenLedger }) => {
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            aria-label="How to use The Watcher"
+            className="p-2 rounded-xl border border-[#E4E4E0] dark:border-[#232329] bg-white dark:bg-[#111114] text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
+          >
+            <HelpCircle size={16} />
+          </button>
           {preferences.biometricLock && (
             <button
               type="button"
@@ -98,6 +111,38 @@ export const HomeView: React.FC<HomeViewProps> = ({ onOpenLedger }) => {
           </button>
         </div>
       </header>
+
+      {availableUpdate?.updateAvailable && (
+        <div className="fintech-card p-3 mb-4 flex items-center justify-between gap-2 border-emerald-500/30">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+              Update v{availableUpdate.latestVersion} available
+            </p>
+            <p className="text-[11px] text-zinc-500 truncate">
+              SHA-256 verified APK release ready
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={installingUpdate}
+              onClick={() => void installAvailableUpdate()}
+              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold flex items-center gap-1 disabled:opacity-60"
+            >
+              <ArrowDownToLine size={12} />
+              {installingUpdate ? 'Downloading...' : 'Update'}
+            </button>
+            <button
+              type="button"
+              onClick={dismissUpdate}
+              aria-label="Dismiss update"
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       <BentoGrid
         transactions={transactions}

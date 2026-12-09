@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
+  BookOpen,
   Download,
   ExternalLink,
   Fingerprint,
@@ -24,7 +25,7 @@ import type { UpdateInfo } from '../../utils/types';
 import { ConfirmModal } from '../ui/ConfirmModal';
 import { PassphraseModal } from '../ui/PassphraseModal';
 
-export const SettingsView: React.FC = () => {
+export const SettingsView: React.FC<{ onOpenGuide: () => void }> = ({ onOpenGuide }) => {
   const { theme, setTheme } = useTheme();
   const {
     transactions,
@@ -235,6 +236,26 @@ export const SettingsView: React.FC = () => {
         </h1>
         <p className="text-xs text-zinc-500">Privacy, sync sources, rules & open-source updates</p>
       </header>
+
+      {/* Quick Tutorial */}
+      <button
+        type="button"
+        onClick={onOpenGuide}
+        className="w-full fintech-card px-4 py-3.5 flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <BookOpen size={17} className="text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+              App Guide & Tutorial
+            </p>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              5-step walkthrough of sync, cashflow, budgets & backups
+            </p>
+          </div>
+        </div>
+        <span className="text-xs font-semibold text-zinc-500 shrink-0">Open</span>
+      </button>
 
       {/* Security & Privacy */}
       <section className="fintech-card overflow-hidden">

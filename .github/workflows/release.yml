@@ -60,7 +60,19 @@ jobs:
 
       - name: Build Signed Release APK
         working-directory: android
-        run: ./gradlew :app:assembleRelease --no-daemon
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "${{ github.event_name }}" != "push" ] || [ -z "$VERSION" ]; then
+            VERSION="1.0.0"
+          fi
+          CLEAN_VER="${VERSION%%-*}"
+          IFS='.' read -r MAJ MIN PAT <<< "$CLEAN_VER"
+          if [[ "$MAJ" =~ ^[0-9]+$ ]] && [[ "$MIN" =~ ^[0-9]+$ ]] && [[ "$PAT" =~ ^[0-9]+$ ]]; then
+            VERSION_CODE=$((MAJ * 10000 + MIN * 100 + PAT))
+          else
+            VERSION_CODE=10000
+          fi
+          ./gradlew :app:assembleRelease --no-daemon -PappVersionName="$VERSION" -PappVersionCode="$VERSION_CODE"
 
       - name: Collect APK & Compute Checksum
         run: |

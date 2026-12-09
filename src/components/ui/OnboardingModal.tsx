@@ -4,11 +4,13 @@ import { Lock, ShieldCheck, Smartphone } from 'lucide-react';
 interface OnboardingModalProps {
   onGrantPermissions: () => void;
   onContinueOfflineManual: () => void;
+  onOpenGuide?: () => void;
 }
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onGrantPermissions,
   onContinueOfflineManual,
+  onOpenGuide,
 }) => {
   return (
     <div className="min-h-screen bg-[#F7F7F5] dark:bg-[#09090B] flex flex-col items-center justify-center p-5">
@@ -68,6 +70,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           >
             Continue without SMS permission (manual / restore mode)
           </button>
+          {onOpenGuide && (
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="w-full py-2 px-4 rounded-xl text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline transition-colors"
+            >
+              See how it works (Quick Guide)
+            </button>
+          )}
         </div>
       </div>
     </div>
